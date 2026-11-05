@@ -1,0 +1,30 @@
+[
+  {
+    "vendor_id": "VEND-100",
+    "vendor_name": "Apex Tool & Die Co.",
+    "status": "APPROVED",
+    "payment_terms": "NET_30",
+    "currency": "USD"
+  },
+  {
+    "vendor_id": "VEND-200",
+    "vendor_name": "Titan Hydraulics Ltd.",
+    "status": "APPROVED",
+    "payment_terms": "NET_45",
+    "currency": "USD"
+  },
+  {
+    "vendor_id": "VEND-300",
+    "vendor_name": "Global Bearings GmbH",
+    "status": "APPROVED",
+    "payment_terms": "NET_30",
+    "currency": "EUR"
+  },
+  {
+    "vendor_id": "VEND-999",
+    "vendor_name": "Suspicious Unapproved Vendor",
+    "status": "UNAPPROVED",
+    "payment_terms": "PREPAID",
+    "currency": "USD"
+  }
+]

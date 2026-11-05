@@ -1,0 +1,54 @@
+[
+  {
+    "po_number": "PO-2026-001",
+    "vendor_id": "VEND-100",
+    "vendor_name": "Apex Tool & Die Co.",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-DIE-01", "description": "High Precision Cutting Die", "qty": 10, "unit_price": 250.0, "total": 2500.0}
+    ],
+    "subtotal": 2500.0,
+    "tax": 200.0,
+    "total": 2700.0,
+    "status": "APPROVED"
+  },
+  {
+    "po_number": "PO-2026-002",
+    "vendor_id": "VEND-200",
+    "vendor_name": "Titan Hydraulics Ltd.",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-VALVE-02", "description": "Hydraulic Pressure Valve", "qty": 5, "unit_price": 400.0, "total": 2000.0}
+    ],
+    "subtotal": 2000.0,
+    "tax": 160.0,
+    "total": 2160.0,
+    "status": "APPROVED"
+  },
+  {
+    "po_number": "PO-2026-003",
+    "vendor_id": "VEND-100",
+    "vendor_name": "Apex Tool & Die Co.",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-PUNCH-03", "description": "Steel Punch Pins", "qty": 20, "unit_price": 50.0, "total": 1000.0}
+    ],
+    "subtotal": 1000.0,
+    "tax": 80.0,
+    "total": 1080.0,
+    "status": "APPROVED"
+  },
+  {
+    "po_number": "PO-2026-004",
+    "vendor_id": "VEND-100",
+    "vendor_name": "Apex Tool & Die Co.",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-HEAVY-04", "description": "CNC Industrial Lathe Chuck", "qty": 1, "unit_price": 8500.0, "total": 8500.0}
+    ],
+    "subtotal": 8500.0,
+    "tax": 680.0,
+    "total": 9180.0,
+    "status": "APPROVED"
+  }
+]

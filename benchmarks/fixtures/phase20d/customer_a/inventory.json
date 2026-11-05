@@ -1,0 +1,42 @@
+[
+  {
+    "sku": "SKU-ITEM-101",
+    "name": "Wireless Keyboard",
+    "category": "peripherals",
+    "stock": 45,
+    "reorder_threshold": 10,
+    "status": "in_stock"
+  },
+  {
+    "sku": "SKU-ITEM-202",
+    "name": "Desk Lamp",
+    "category": "lighting",
+    "stock": 18,
+    "reorder_threshold": 10,
+    "status": "in_stock"
+  },
+  {
+    "sku": "SKU-ITEM-303",
+    "name": "USB Hub",
+    "category": "accessories",
+    "stock": 8,
+    "reorder_threshold": 10,
+    "status": "low_stock"
+  },
+  {
+    "sku": "SKU-ITEM-404",
+    "name": "Noise Cancelling Headphones",
+    "category": "audio",
+    "stock": 2,
+    "reorder_threshold": 5,
+    "status": "threshold_breached"
+  },
+  {
+    "sku": "SKU-ITEM-505",
+    "name": "4K Curved Gaming Monitor",
+    "category": "displays",
+    "stock": 12,
+    "reorder_threshold": 5,
+    "status": "in_stock"
+  }
+]

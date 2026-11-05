@@ -1,0 +1,132 @@
+[
+  {
+    "invoice_id": "INV-2026-001",
+    "scenario": "perfect_match",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-2026-001",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-DIE-01", "description": "High Precision Cutting Die", "qty": 10, "unit_price": 250.0, "total": 2500.0}
+    ],
+    "subtotal": 2500.0,
+    "tax": 200.0,
+    "total": 2700.0
+  },
+  {
+    "invoice_id": "INV-2026-002",
+    "scenario": "price_discrepancy",
+    "vendor_id": "VEND-200",
+    "po_number": "PO-2026-002",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-VALVE-02", "description": "Hydraulic Pressure Valve", "qty": 5, "unit_price": 450.0, "total": 2250.0}
+    ],
+    "subtotal": 2250.0,
+    "tax": 180.0,
+    "total": 2430.0
+  },
+  {
+    "invoice_id": "INV-2026-003",
+    "scenario": "quantity_discrepancy",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-2026-003",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-PUNCH-03", "description": "Steel Punch Pins", "qty": 20, "unit_price": 50.0, "total": 1000.0}
+    ],
+    "subtotal": 1000.0,
+    "tax": 80.0,
+    "total": 1080.0
+  },
+  {
+    "invoice_id": "INV-2026-004",
+    "scenario": "vendor_mismatch",
+    "vendor_id": "VEND-200",
+    "po_number": "PO-2026-001",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-DIE-01", "description": "High Precision Cutting Die", "qty": 10, "unit_price": 250.0, "total": 2500.0}
+    ],
+    "subtotal": 2500.0,
+    "tax": 200.0,
+    "total": 2700.0
+  },
+  {
+    "invoice_id": "INV-HISTORICAL-001",
+    "scenario": "duplicate_invoice",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-2025-999",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-DIE-01", "description": "Die replacement", "qty": 4, "unit_price": 300.0, "total": 1200.0}
+    ],
+    "subtotal": 1200.0,
+    "tax": 96.0,
+    "total": 1296.0
+  },
+  {
+    "invoice_id": "INV-2026-006",
+    "scenario": "missing_purchase_order",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-NONEXISTENT-999",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-DIE-01", "description": "Cutting Die", "qty": 2, "unit_price": 250.0, "total": 500.0}
+    ],
+    "subtotal": 500.0,
+    "tax": 40.0,
+    "total": 540.0
+  },
+  {
+    "invoice_id": "INV-2026-007",
+    "scenario": "currency_mismatch",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-2026-001",
+    "currency": "EUR",
+    "items": [
+      {"sku": "SKU-DIE-01", "description": "Cutting Die", "qty": 10, "unit_price": 250.0, "total": 2500.0}
+    ],
+    "subtotal": 2500.0,
+    "tax": 200.0,
+    "total": 2700.0
+  },
+  {
+    "invoice_id": "INV-2026-008",
+    "scenario": "invalid_arithmetic",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-2026-001",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-DIE-01", "description": "Cutting Die", "qty": 10, "unit_price": 250.0, "total": 2500.0}
+    ],
+    "subtotal": 9999.0,
+    "tax": 50.0,
+    "total": 10049.0
+  },
+  {
+    "invoice_id": "INV-2026-009",
+    "scenario": "zero_denominator_quantity",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-2026-001",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-DIE-01", "description": "Cutting Die", "qty": 0, "unit_price": 0.0, "total": 0.0}
+    ],
+    "subtotal": 0.0,
+    "tax": 0.0,
+    "total": 0.0
+  },
+  {
+    "invoice_id": "INV-2026-010",
+    "scenario": "high_value_approval_required",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-2026-004",
+    "currency": "USD",
+    "items": [
+      {"sku": "SKU-HEAVY-04", "description": "CNC Industrial Lathe Chuck", "qty": 1, "unit_price": 8500.0, "total": 8500.0}
+    ],
+    "subtotal": 8500.0,
+    "tax": 680.0,
+    "total": 9180.0
+  }
+]

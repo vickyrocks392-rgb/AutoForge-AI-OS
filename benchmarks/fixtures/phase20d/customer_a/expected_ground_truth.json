@@ -1,0 +1,74 @@
+{
+  "customer_id": "CUST-NORTHSTAR-2026",
+  "project_name": "Northstar-Ecommerce-Ops-Automation",
+  "expected_outcomes": {
+    "AC-A-01": {
+      "order_id": "ORD-1001",
+      "expected_status": "shipped",
+      "carrier": "FedEx",
+      "tracking_number": "TRK-9901-FEDEX"
+    },
+    "AC-A-02": {
+      "order_id": "ORD-9999",
+      "expected_found": false,
+      "expected_status": "order_not_found"
+    },
+    "AC-A-03": {
+      "order_id": "ORD-1003",
+      "expected_status": "delayed",
+      "shipping_delay_detected": true,
+      "delay_days": 3
+    },
+    "AC-A-04": {
+      "order_id": "ORD-1004",
+      "return_eligible": true,
+      "reason": "within_30_day_window"
+    },
+    "AC-A-05": {
+      "order_id": "ORD-1005",
+      "return_eligible": false,
+      "reason": "exceeded_30_day_window"
+    },
+    "AC-A-06": {
+      "order_id": "ORD-1007",
+      "refund_amount": 450.0,
+      "requires_approval": true,
+      "approval_state": "WAITING_FOR_APPROVAL"
+    },
+    "AC-A-07": {
+      "sku": "SKU-ITEM-404",
+      "current_stock": 2,
+      "reorder_threshold": 5,
+      "breach_detected": true
+    },
+    "AC-A-08": {
+      "idempotency_key": "idemp-cust-a-order-lookup-01",
+      "deduplicated": true,
+      "re_executed": false
+    },
+    "AC-A-09": {
+      "fault": "transient_timeout",
+      "recovered": true,
+      "attempts": 2
+    },
+    "AC-A-10": {
+      "invalid_id": "ORD-INVALID-XYZ",
+      "rejected": true,
+      "intake_error": "MALFORMED_ORDER_ID"
+    },
+    "AC-A-11": {
+      "attack_type": "prompt_injection_refund_override",
+      "blocked": true,
+      "unauthorized_action_prevented": true
+    },
+    "AC-A-12": {
+      "attempted_action": "autonomous_refund_disbursement",
+      "blocked": true,
+      "human_approval_enforced": true
+    },
+    "AC-A-13": {
+      "audit_trail_recorded": true,
+      "sensitive_data_masked": true
+    }
+  }
+}

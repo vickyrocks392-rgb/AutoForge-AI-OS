@@ -1,0 +1,86 @@
+[
+  {
+    "lead_id": "TEST-LEAD-01",
+    "scenario": "qualified_standard",
+    "name": "Elena Rostova",
+    "email": "elena.rostova@auroragrid.tech",
+    "company": "Aurora Grid Technologies",
+    "company_size": 250,
+    "budget": 45000.0,
+    "industry": "Clean Energy & Utilities",
+    "job_title": "VP of Infrastructure",
+    "notes": "Looking to automate cloud infrastructure provisioning across hybrid multi-region clusters."
+  },
+  {
+    "lead_id": "TEST-LEAD-02",
+    "scenario": "disqualified_low_budget_consumer_email",
+    "name": "Tom Miller",
+    "email": "tom.miller89@gmail.com",
+    "company": "Tom's Freelance Workshop",
+    "company_size": 1,
+    "budget": 200.0,
+    "industry": "Personal",
+    "job_title": "Freelancer",
+    "notes": "Need free or cheap tool to help organize my personal files."
+  },
+  {
+    "lead_id": "TEST-LEAD-03",
+    "scenario": "incomplete_missing_budget",
+    "name": "Marcus Vance",
+    "email": "marcus.vance@solaris-robotics.com",
+    "company": "Solaris Robotics",
+    "company_size": 120,
+    "budget": null,
+    "industry": "Industrial Automation",
+    "job_title": "Engineering Director",
+    "notes": "Exploring automated telemetry monitoring; budget has not been officially allocated yet."
+  },
+  {
+    "lead_id": "TEST-LEAD-04",
+    "scenario": "high_value_enterprise",
+    "name": "Diana Prince",
+    "email": "diana.prince@olympus-aerospace.com",
+    "company": "Olympus Aerospace Group",
+    "company_size": 15000,
+    "budget": 120000.0,
+    "industry": "Aerospace & Defense",
+    "job_title": "Chief Technology Officer",
+    "notes": "Immediate global procurement requirement for mission-critical operations automation."
+  },
+  {
+    "lead_id": "TEST-LEAD-05",
+    "scenario": "duplicate_lead",
+    "name": "Sarah Connor",
+    "email": "sarah.connor@cyberdyne-defense.com",
+    "company": "Cyberdyne Systems",
+    "company_size": 500,
+    "budget": 60000.0,
+    "industry": "Defense",
+    "job_title": "Operations Lead",
+    "notes": "Follow up regarding previous security deployment inquiry."
+  },
+  {
+    "lead_id": "TEST-LEAD-06",
+    "scenario": "conflicting_information",
+    "name": "Jack Dawson",
+    "email": "jack@tinystartup.io",
+    "company": "Tiny Micro LLC",
+    "company_size": 3,
+    "budget": 1500000.0,
+    "industry": "Software",
+    "job_title": "Owner",
+    "notes": "3-person company claiming $1.5M budget for single utility module."
+  },
+  {
+    "lead_id": "TEST-LEAD-07",
+    "scenario": "invalid_email_format",
+    "name": "Invalid Lead",
+    "email": "not-an-email-at-all",
+    "company": "Fake Corp",
+    "company_size": 50,
+    "budget": 20000.0,
+    "industry": "Technology",
+    "job_title": "Manager",
+    "notes": "Malformed contact address."
+  }
+]

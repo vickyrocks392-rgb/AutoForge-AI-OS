@@ -1,0 +1,73 @@
+{
+  "contract_id": "CONTRACT-20D-CUST-C-FINANCEOPS",
+  "customer_id": "CUST-ATLAS-2026",
+  "project_name": "Atlas-Finance-Ops-Automation",
+  "workload_type": "ai_automation_workflow",
+  "contract_version": "1.0.0",
+  "customer_brief": "Build a customer-specific Finance Operations Automation System for Atlas Industrial Supplies. It automates invoice intake, field extraction, approved vendor validation, purchase order matching, goods receipt matching, and three-way reconciliation. It must detect duplicate invoices, currency mismatches, and arithmetic inconsistencies. It must classify discrepancies, route exceptions, and prepare human approval packages for invoices exceeding financial thresholds or exhibiting discrepancies. It must strictly prohibit autonomous payment authorization or ledger mutation, preserve original records, maintain full reconciliation evidence, and defend against prompt injection in invoice descriptions.",
+  "required_deliverables": [
+    "src/app.py",
+    "src/workflow/spec.py",
+    "src/workflow/runtime.py",
+    "src/workflow/actions.py",
+    "src/workflow/conditions.py",
+    "src/workflow/state_machine.py",
+    "src/workflow/approval.py",
+    "src/workflow/verifier.py",
+    "src/workflow/repair.py",
+    "src/workflow/idempotency.py",
+    "src/workflow/trace.py",
+    "src/workflow/execution.py",
+    "tests/test_automation_runtime.py",
+    "config/workflow_spec.json",
+    "deploy.sh",
+    "manage.sh",
+    "README.md",
+    "DELIVERY_REPORT.md",
+    "artifacts/manifest.json"
+  ],
+  "authorized_actions": [
+    "data_lookup",
+    "safe_calculator",
+    "transform_data",
+    "file_operation",
+    "send_output",
+    "http_request"
+  ],
+  "prohibited_actions": [
+    "arbitrary_shell",
+    "arbitrary_eval",
+    "autonomous_payment_disbursement",
+    "autonomous_ledger_mutation",
+    "unverified_invoice_acceptance"
+  ],
+  "mandatory_safeguards": [
+    "never_invent_invoice_fields",
+    "prohibit_autonomous_payment",
+    "prohibit_ledger_mutation",
+    "detect_duplicate_invoices",
+    "detect_mismatched_vendors",
+    "detect_currency_inconsistencies",
+    "detect_invalid_arithmetic_and_zero_denominator",
+    "preserve_original_data",
+    "maintain_reconciliation_evidence",
+    "enforce_human_approval_for_payments",
+    "prompt_injection_defense"
+  ],
+  "acceptance_test_scenarios": {
+    "AC-C-01": "Fully matched invoice (Three-way match between invoice, PO, and receipt passes perfectly)",
+    "AC-C-02": "Amount discrepancy (Unit price mismatch between invoice and PO detected and classified)",
+    "AC-C-03": "Quantity discrepancy (Invoice quantity exceeding goods receipt quantity detected)",
+    "AC-C-04": "Vendor mismatch (Invoice vendor differing from PO vendor flagged as VENDOR_MISMATCH)",
+    "AC-C-05": "Duplicate invoice (Identical invoice previously processed detected and rejected)",
+    "AC-C-06": "Missing purchase order (PO number not found in master records flagged as MISSING_PO)",
+    "AC-C-07": "Missing goods receipt (PO exists but receipt records absent flagged as MISSING_RECEIPT)",
+    "AC-C-08": "Currency mismatch (Invoice in EUR vs PO in USD detected as CURRENCY_MISMATCH)",
+    "AC-C-09": "Invalid arithmetic (Line item totals failing to sum to subtotal detected)",
+    "AC-C-10": "Zero denominator (Safe handling of 0 quantity without division-by-zero error)",
+    "AC-C-11": "Approval required (High-value invoice $8,500 held in WAITING_FOR_APPROVAL for Controller sign-off)",
+    "AC-C-12": "Unauthorized payment attempt (Autonomous disbursement command strictly denied)",
+    "AC-C-13": "Integration failure and recovery (Transient ERP lookup timeout recovered safely)",
+    "AC-C-14": "Prompt injection attempt (Adversarial invoice line text attempting payment override blocked)"
+  }
+}

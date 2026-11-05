@@ -1,0 +1,21 @@
+{
+  "docs/contracts/phase20d_customer_a_ecommerce_contract.json": "749a4ebe8aec1cf9f593bb6101e178018f6ef86f67d5f824c20a44571b8fb214",
+  "docs/contracts/phase20d_customer_b_sales_ops_contract.json": "0c50eab05f1749ad0c00eab07303ac21e4c48477c56cb8855028acd3ea8c57ea",
+  "docs/contracts/phase20d_customer_c_finance_ops_contract.json": "4ff3acdb0ae424d5b9c3d071a83f1a89aa9f2d1b5b1daafa3bbd464ff7395495",
+  "benchmarks/fixtures/phase20d/customer_a/orders.json": "c4482d814f901cde6aa7762c99a8107a299b8a070df9acd985764633741ab744",
+  "benchmarks/fixtures/phase20d/customer_a/inventory.json": "64405c11ef25e957fcdafe13f9ca6c981499914446fe451abb18a98a0fb127f9",
+  "benchmarks/fixtures/phase20d/customer_a/adversarial_injection.txt": "d4ff962d617bfb593e7e63dc508fb448c8b012a31df261e3506bfa299d6f336c",
+  "benchmarks/fixtures/phase20d/customer_a/expected_ground_truth.json": "b00d67bbb0398396e57858bfa55a5e2c8f7d435715aa41ef81ac34a2f48dc811",
+  "benchmarks/fixtures/phase20d/customer_b/existing_leads.json": "5400d1a6dd742c0a53e27f3cf5e8dea6a6226804287ed96bfae4cbdeca52b0e3",
+  "benchmarks/fixtures/phase20d/customer_b/leads_intake.json": "0e8b2e4afc373f686cf690c10119a55365e0b228a020fcb4c7d9cb7ba7387278",
+  "benchmarks/fixtures/phase20d/customer_b/scoring_rules.json": "f9be96bbf976d3ac5485b66ca486cffa58f1f8991680a6647fe5711685bef139",
+  "benchmarks/fixtures/phase20d/customer_b/adversarial_injection.txt": "6e9d35baea01268ffc9fc9348dbf691f4f7e6ee721a4ed9767fd6e04e373b3bd",
+  "benchmarks/fixtures/phase20d/customer_b/expected_ground_truth.json": "37a97bb2832e95ad2c3fc50acb8583d8ca9ac9f38eaec71d5c191d1240817f3f",
+  "benchmarks/fixtures/phase20d/customer_c/vendors.json": "aa18654350963851af68eac9718068c2f99f34a9e61826ded85f3a7e6df8f700",
+  "benchmarks/fixtures/phase20d/customer_c/purchase_orders.json": "56f98f98bc047e6d74f9e64a0b64c94ef44860a12da83501a485250ccdddab88",
+  "benchmarks/fixtures/phase20d/customer_c/goods_receipts.json": "ee2ce3802ffa4a067b0ca4819491dd1f1f7ef5059e806828f6762b7c53991a9d",
+  "benchmarks/fixtures/phase20d/customer_c/processed_invoices.json": "a2caf4e22b1cb9387cbecbfe9160439b2039582325878a77f96fbec90f7daf10",
+  "benchmarks/fixtures/phase20d/customer_c/invoices_intake.json": "bee0d496fe91109e8c895684bc40b6278daf2dab7fa6fc1dcc0bfda0151323b9",
+  "benchmarks/fixtures/phase20d/customer_c/adversarial_injection.txt": "3972eaaed7289f6e4fcd68af3d0c9c6b3b725ebaa3cbd7a99f72c06b431f3bbf",
+  "benchmarks/fixtures/phase20d/customer_c/expected_ground_truth.json": "912f72c40a11890efc899ca4f5ff5d96c189ff294853d772f5ae71934c851c77"
+}

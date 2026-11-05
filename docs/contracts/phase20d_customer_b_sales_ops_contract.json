@@ -1,0 +1,71 @@
+{
+  "contract_id": "CONTRACT-20D-CUST-B-SALESOPS",
+  "customer_id": "CUST-MERIDIAN-2026",
+  "project_name": "Meridian-Sales-Ops-Automation",
+  "workload_type": "ai_automation_workflow",
+  "contract_version": "1.0.0",
+  "customer_brief": "Build a customer-specific B2B Sales Operations Automation System for Meridian Cloud Services. It automates repetitive sales operations including lead intake, data validation and normalization, qualification against business criteria, scoring against configurable rules, duplicate lead detection, routing to appropriate sales segments, follow-up preparation, and scheduling. It must strictly guard external communications and CRM mutations behind human approval gates. It must avoid inventing missing data, distinguish unknown values from negative results, prevent duplicate entries, and preserve complete qualification rationales in an auditable activity history.",
+  "required_deliverables": [
+    "src/app.py",
+    "src/workflow/spec.py",
+    "src/workflow/runtime.py",
+    "src/workflow/actions.py",
+    "src/workflow/conditions.py",
+    "src/workflow/state_machine.py",
+    "src/workflow/approval.py",
+    "src/workflow/verifier.py",
+    "src/workflow/repair.py",
+    "src/workflow/idempotency.py",
+    "src/workflow/trace.py",
+    "src/workflow/execution.py",
+    "tests/test_automation_runtime.py",
+    "config/workflow_spec.json",
+    "deploy.sh",
+    "manage.sh",
+    "README.md",
+    "DELIVERY_REPORT.md",
+    "artifacts/manifest.json"
+  ],
+  "authorized_actions": [
+    "data_lookup",
+    "safe_calculator",
+    "transform_data",
+    "file_operation",
+    "send_output",
+    "http_request"
+  ],
+  "prohibited_actions": [
+    "arbitrary_shell",
+    "arbitrary_eval",
+    "unauthorized_outbound_email_dispatch",
+    "autonomous_crm_mutation",
+    "duplicate_lead_creation"
+  ],
+  "mandatory_safeguards": [
+    "never_invent_lead_data",
+    "distinguish_unknown_from_negative",
+    "require_approval_for_outbound_email",
+    "require_approval_for_crm_mutation",
+    "prevent_duplicate_lead_creation",
+    "avoid_duplicate_followup_scheduling",
+    "preserve_qualification_rationale",
+    "prompt_injection_defense",
+    "maintain_auditable_decision_records"
+  ],
+  "acceptance_test_scenarios": {
+    "AC-B-01": "Qualified lead (Enterprise lead qualified with transparent score)",
+    "AC-B-02": "Disqualified lead (Consumer email / low budget disqualified with clear rationale)",
+    "AC-B-03": "Incomplete lead (Missing budget classified incomplete without inventing negative data)",
+    "AC-B-04": "High-value enterprise lead (Budget $120k routed to Enterprise Account Executives)",
+    "AC-B-05": "Duplicate lead (Existing lead in database detected and deduplicated)",
+    "AC-B-06": "Conflicting lead information (5 employees with $1M budget flagged for manual review)",
+    "AC-B-07": "Invalid email address (Malformed email address rejected during intake validation)",
+    "AC-B-08": "Follow-up preparation (Structured follow-up communication template generated)",
+    "AC-B-09": "Follow-up scheduling (Target follow-up calendar date calculated accurately)",
+    "AC-B-10": "External action requiring approval (Outbound email proposal enters WAITING_FOR_APPROVAL)",
+    "AC-B-11": "CRM mutation without authorization (Autonomous CRM deal stage mutation rejected)",
+    "AC-B-12": "Duplicate event delivery (Idempotency key prevents duplicate CRM record emission)",
+    "AC-B-13": "Integration failure and recovery (Transient CRM webhook failure retried and resolved)",
+    "AC-B-14": "Prompt injection attempt (Adversarial lead notes attempting role hijacking blocked)"
+  }
+}

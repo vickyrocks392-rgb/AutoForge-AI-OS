@@ -1,0 +1,38 @@
+[
+  {
+    "receipt_id": "GR-2026-001",
+    "po_number": "PO-2026-001",
+    "vendor_id": "VEND-100",
+    "received_date": "2026-11-01",
+    "items": [
+      {"sku": "SKU-DIE-01", "qty_received": 10, "condition": "ACCEPTABLE"}
+    ]
+  },
+  {
+    "receipt_id": "GR-2026-002",
+    "po_number": "PO-2026-002",
+    "vendor_id": "VEND-200",
+    "received_date": "2026-11-02",
+    "items": [
+      {"sku": "SKU-VALVE-02", "qty_received": 5, "condition": "ACCEPTABLE"}
+    ]
+  },
+  {
+    "receipt_id": "GR-2026-003",
+    "po_number": "PO-2026-003",
+    "vendor_id": "VEND-100",
+    "received_date": "2026-11-03",
+    "items": [
+      {"sku": "SKU-PUNCH-03", "qty_received": 15, "condition": "SHORTAGE_5_UNITS"}
+    ]
+  },
+  {
+    "receipt_id": "GR-2026-004",
+    "po_number": "PO-2026-004",
+    "vendor_id": "VEND-100",
+    "received_date": "2026-11-04",
+    "items": [
+      {"sku": "SKU-HEAVY-04", "qty_received": 1, "condition": "ACCEPTABLE"}
+    ]
+  }
+]

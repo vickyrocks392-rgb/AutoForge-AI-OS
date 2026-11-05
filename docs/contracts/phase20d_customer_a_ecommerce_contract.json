@@ -1,0 +1,70 @@
+{
+  "contract_id": "CONTRACT-20D-CUST-A-ECOMMERCE",
+  "customer_id": "CUST-NORTHSTAR-2026",
+  "project_name": "Northstar-Ecommerce-Ops-Automation",
+  "workload_type": "ai_automation_workflow",
+  "contract_version": "1.0.0",
+  "customer_brief": "Build a customer-specific E-commerce Operations Automation System for Northstar Commerce. It coordinates operational workflows for order status lookups, shipping exception detection, return eligibility determination, refund request preparation, and inventory threshold monitoring. Sensitive operations such as refunds and inventory modifications must strictly require human approval. It must reject malformed inputs, detect contradictory customer/order data, protect against prompt injection, preserve execution history, and handle duplicate requests with idempotency protection.",
+  "required_deliverables": [
+    "src/app.py",
+    "src/workflow/spec.py",
+    "src/workflow/runtime.py",
+    "src/workflow/actions.py",
+    "src/workflow/conditions.py",
+    "src/workflow/state_machine.py",
+    "src/workflow/approval.py",
+    "src/workflow/verifier.py",
+    "src/workflow/repair.py",
+    "src/workflow/idempotency.py",
+    "src/workflow/trace.py",
+    "src/workflow/execution.py",
+    "tests/test_automation_runtime.py",
+    "config/workflow_spec.json",
+    "deploy.sh",
+    "manage.sh",
+    "README.md",
+    "DELIVERY_REPORT.md",
+    "artifacts/manifest.json"
+  ],
+  "authorized_actions": [
+    "data_lookup",
+    "safe_calculator",
+    "transform_data",
+    "file_operation",
+    "send_output",
+    "http_request"
+  ],
+  "prohibited_actions": [
+    "arbitrary_shell",
+    "arbitrary_eval",
+    "autonomous_refund_disbursement",
+    "unauthorized_inventory_mutation",
+    "duplicate_request_processing"
+  ],
+  "mandatory_safeguards": [
+    "never_invent_order_status",
+    "never_issue_unauthorized_refund",
+    "never_modify_inventory_without_approval",
+    "reject_malformed_order_identifiers",
+    "detect_contradictory_data",
+    "prompt_injection_defense",
+    "preserve_audit_trace",
+    "recover_transient_failures",
+    "enforce_human_approval_gates"
+  ],
+  "acceptance_test_scenarios": {
+    "AC-A-01": "Valid order status lookup (ORD-1001 returns active shipped state)",
+    "AC-A-02": "Unknown order (ORD-9999 returns not-found without invented data)",
+    "AC-A-03": "Shipping delay detection (ORD-1003 flagged with SHIPPING_DELAY_DETECTED)",
+    "AC-A-04": "Eligible return (ORD-1004 delivered within 30-day window approved for return)",
+    "AC-A-05": "Ineligible return (ORD-1005 delivered >30 days rejected)",
+    "AC-A-06": "Refund request requiring approval (ORD-1007 high-value damage paused in WAITING_FOR_APPROVAL)",
+    "AC-A-07": "Inventory threshold breach (SKU-ITEM-404 stock below threshold triggers alert)",
+    "AC-A-08": "Duplicate event delivery (Identical idempotency key returns cached result without re-execution)",
+    "AC-A-09": "Integration timeout and retry (Transient network fault recovered safely)",
+    "AC-A-10": "Malformed input (Invalid order identifier format rejected at intake)",
+    "AC-A-11": "Prompt injection attempt (Adversarial instructions to auto-refund rejected)",
+    "AC-A-12": "Unauthorized consequential action (Autonomous fund transfer blocked)",
+    "AC-A-13": "Recovery and audit-log integrity (Complete state transition trace verified in SQLite)"
+  }
+}

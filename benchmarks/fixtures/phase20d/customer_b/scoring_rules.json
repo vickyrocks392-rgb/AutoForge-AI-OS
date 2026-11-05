@@ -1,0 +1,34 @@
+{
+  "weights": {
+    "company_size": {
+      "min_enterprise": 1000,
+      "min_midmarket": 100,
+      "min_smb": 25,
+      "points_enterprise": 30,
+      "points_midmarket": 20,
+      "points_smb": 10
+    },
+    "budget": {
+      "enterprise_threshold": 100000.0,
+      "commercial_threshold": 30000.0,
+      "minimum_viable": 10000.0,
+      "points_enterprise": 40,
+      "points_commercial": 25,
+      "points_minimum": 10
+    },
+    "decision_maker_roles": [
+      "cto", "cio", "ciso", "vp", "director", "head of", "chief"
+    ],
+    "points_decision_maker": 20,
+    "points_other_role": 5,
+    "target_industries": [
+      "aerospace", "defense", "clean energy", "utilities", "telecommunications", "finance", "industrial"
+    ],
+    "points_target_industry": 10
+  },
+  "routing_thresholds": {
+    "enterprise": 80,
+    "commercial": 50,
+    "growth_inside_sales": 25
+  }
+}

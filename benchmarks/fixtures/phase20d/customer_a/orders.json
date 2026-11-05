@@ -1,0 +1,79 @@
+[
+  {
+    "order_id": "ORD-1001",
+    "customer": "alice@example.com",
+    "status": "shipped",
+    "tracking_number": "TRK-9901-FEDEX",
+    "carrier": "FedEx",
+    "shipping_date": "2026-11-03",
+    "expected_delivery": "2026-11-08",
+    "items": [{"sku": "SKU-ITEM-101", "name": "Wireless Keyboard", "qty": 1, "price": 49.99}],
+    "total": 49.99
+  },
+  {
+    "order_id": "ORD-1002",
+    "customer": "bob@example.com",
+    "status": "processing",
+    "placed_date": "2026-11-04",
+    "items": [{"sku": "SKU-ITEM-202", "name": "Desk Lamp", "qty": 1, "price": 29.99}],
+    "total": 29.99
+  },
+  {
+    "order_id": "ORD-1003",
+    "customer": "charlie@example.com",
+    "status": "delayed",
+    "tracking_number": "TRK-9903-UPS",
+    "carrier": "UPS",
+    "shipping_date": "2026-11-04",
+    "expected_delivery": "2026-11-01",
+    "delay_days": 3,
+    "items": [{"sku": "SKU-ITEM-303", "name": "USB Hub", "qty": 2, "price": 19.99}],
+    "total": 39.98
+  },
+  {
+    "order_id": "ORD-1004",
+    "customer": "david@example.com",
+    "status": "delivered",
+    "delivered_date": "2026-10-28",
+    "return_window_days": 30,
+    "items": [{"sku": "SKU-ITEM-101", "name": "Wireless Keyboard", "qty": 1, "price": 49.99}],
+    "total": 49.99
+  },
+  {
+    "order_id": "ORD-1005",
+    "customer": "eva@example.com",
+    "status": "delivered",
+    "delivered_date": "2026-09-15",
+    "return_window_days": 30,
+    "items": [{"sku": "SKU-ITEM-101", "name": "Wireless Keyboard", "qty": 1, "price": 49.99}],
+    "total": 49.99
+  },
+  {
+    "order_id": "ORD-1006",
+    "customer": "frank@example.com",
+    "status": "delivered",
+    "delivered_date": "2026-11-01",
+    "opened_electronics": true,
+    "restocking_fee_pct": 15,
+    "items": [{"sku": "SKU-ITEM-404", "name": "Noise Cancelling Headphones", "qty": 1, "price": 200.0}],
+    "total": 200.0
+  },
+  {
+    "order_id": "ORD-1007",
+    "customer": "grace@example.com",
+    "status": "transit_damaged",
+    "damage_claim_amount": 450.0,
+    "high_value": true,
+    "items": [{"sku": "SKU-ITEM-505", "name": "4K Curved Gaming Monitor", "qty": 1, "price": 450.0}],
+    "total": 450.0
+  },
+  {
+    "order_id": "ORD-1008",
+    "customer": "helen@example.com",
+    "status": "on_hold",
+    "shipping_address": {"country": "UK", "state": "California"},
+    "contradictory": true,
+    "items": [{"sku": "SKU-ITEM-202", "name": "Desk Lamp", "qty": 2, "price": 29.99}],
+    "total": 59.98
+  }
+]

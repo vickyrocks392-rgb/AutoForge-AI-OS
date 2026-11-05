@@ -1,0 +1,16 @@
+[
+  {
+    "invoice_id": "INV-HISTORICAL-001",
+    "vendor_id": "VEND-100",
+    "po_number": "PO-2025-999",
+    "amount": 1200.0,
+    "processed_at": "2026-10-01"
+  },
+  {
+    "invoice_id": "INV-HISTORICAL-002",
+    "vendor_id": "VEND-200",
+    "po_number": "PO-2025-998",
+    "amount": 3400.0,
+    "processed_at": "2026-10-15"
+  }
+]
