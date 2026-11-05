@@ -38,6 +38,7 @@ from autoforge_power_engines.automation.actions import (
     FileOperationAction,
     DocumentLookupAction,
     SendOutputAction,
+    DataLookupAction,
     ActionSecurityError,
     WorkspaceSecurityError,
     SSRFSecurityError,
@@ -82,6 +83,7 @@ from autoforge_power_engines.automation.execution import (
     StepExecutor,
     StepExecutionResult,
     ModelProvider,
+    GenericHTTPModelProvider,
     OllamaModelProvider,
 )
 from autoforge_power_engines.automation.runtime import (
@@ -129,6 +131,7 @@ __all__ = [
     "FileOperationAction",
     "DocumentLookupAction",
     "SendOutputAction",
+    "DataLookupAction",
     "ActionSecurityError",
     "WorkspaceSecurityError",
     "SSRFSecurityError",
@@ -157,6 +160,7 @@ __all__ = [
     "StepExecutor",
     "StepExecutionResult",
     "ModelProvider",
+    "GenericHTTPModelProvider",
     "OllamaModelProvider",
     "StandaloneAutomationRuntime",
     "WorkflowExecutionOutcome",

@@ -422,8 +422,10 @@ class CommercialCapabilityRouter:
             CustomerAutomationSpecification,
             StepSpec,
             StepType,
+            TriggerSpec,
+            WorkflowExecutionPolicy,
         )
-        steps = config.get("automation_steps")
+        steps = config.get("automation_steps") or config.get("steps")
         if not steps:
             # A minimal, well-formed single-step workflow. This mirrors the
             # engine's own documented minimum (INTAKE requires >=1 step and a
@@ -443,12 +445,26 @@ class CommercialCapabilityRouter:
                 }
             ]
         kwargs = _base_spec_kwargs(project_id, request_text, config)
-        return CustomerAutomationSpecification(
+        init_id = config.get("initial_step_id") or (steps[0].get("step_id") if isinstance(steps[0], dict) else getattr(steps[0], "step_id", "process"))
+
+        auto_kwargs: Dict[str, Any] = {
             **kwargs,
-            workflow_id=str(config.get("workflow_id") or "business_process_v1"),
-            initial_step_id=str(steps[0].get("step_id") or "process"),
-            steps=[StepSpec(**s) for s in steps],
-        )
+            "workflow_id": str(config.get("workflow_id") or "business_process_v1"),
+            "workflow_version": str(config.get("workflow_version") or "1.0.0"),
+            "initial_step_id": str(init_id),
+            "steps": [s if isinstance(s, StepSpec) else StepSpec(**s) for s in steps],
+        }
+        if "triggers" in config and config["triggers"]:
+            auto_kwargs["triggers"] = [
+                t if isinstance(t, TriggerSpec) else TriggerSpec(**t) for t in config["triggers"]
+            ]
+        if "execution_policy" in config and config["execution_policy"]:
+            pol = config["execution_policy"]
+            auto_kwargs["execution_policy"] = pol if isinstance(pol, WorkflowExecutionPolicy) else WorkflowExecutionPolicy(**pol)
+        if "output_mapping" in config and config["output_mapping"]:
+            auto_kwargs["output_mapping"] = dict(config["output_mapping"])
+
+        return CustomerAutomationSpecification(**auto_kwargs)
 
     @staticmethod
     def _build_migration_spec(

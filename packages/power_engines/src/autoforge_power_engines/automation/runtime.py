@@ -32,6 +32,7 @@ from autoforge_power_engines.automation.execution import (
     StepExecutor,
     StepExecutionResult,
     ModelProvider,
+    GenericHTTPModelProvider,
     OllamaModelProvider,
 )
 from autoforge_power_engines.automation.conditions import resolve_values_recursively
@@ -77,7 +78,7 @@ class StandaloneAutomationRuntime:
         )
         self.approval_manager = ApprovalManager()
         self.idempotency_store = IdempotencyStore(db_path=state_db_path)
-        self.model_provider = model_provider or OllamaModelProvider(
+        self.model_provider = model_provider or GenericHTTPModelProvider(
             base_url=spec.get_deployment_profile().llm_base_url,
             default_model=spec.get_deployment_profile().llm_model,
         )

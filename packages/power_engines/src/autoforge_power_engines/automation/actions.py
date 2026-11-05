@@ -408,6 +408,94 @@ class SendOutputAction(Action):
         }
 
 
+class DataLookupAction(Action):
+    """
+    Workspace-confined structured record query against JSON or tabular files.
+    Allows exact-match or filter-based lookup of synthetic business entities
+    such as orders, leads, vendors, purchase orders, and goods receipts.
+    """
+
+    def __init__(self, workspace_root: Optional[str] = None):
+        super().__init__("data_lookup", ActionRiskLevel.READ_ONLY)
+        self.workspace_root = workspace_root or "./data/workspace"
+
+    def execute(self, parameters: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+        file_path = parameters.get("file_path") or parameters.get("path")
+        if not file_path:
+            raise ValueError("DataLookupAction requires 'file_path' parameter.")
+
+        target = validate_workspace_path(file_path, self.workspace_root)
+        if not target.exists():
+            return {
+                "found": False,
+                "record": parameters.get("default", {}),
+                "records": [],
+                "error": f"File '{file_path}' does not exist",
+            }
+
+        key = parameters.get("key")
+        value = parameters.get("value")
+        multiple = bool(parameters.get("multiple", False))
+        criteria = parameters.get("criteria", {})
+
+        try:
+            raw_data = json.loads(target.read_text(encoding="utf-8"))
+        except Exception as e:
+            return {"found": False, "record": {}, "records": [], "error": f"Failed to parse JSON: {e}"}
+
+        items: List[Dict[str, Any]] = []
+        if isinstance(raw_data, list):
+            items = [item for item in raw_data if isinstance(item, dict)]
+        elif isinstance(raw_data, dict):
+            for sub_key in ("orders", "leads", "items", "records", "vendors", "invoices", "purchase_orders", "goods_receipts"):
+                if sub_key in raw_data and isinstance(raw_data[sub_key], list):
+                    items = [it for it in raw_data[sub_key] if isinstance(it, dict)]
+                    break
+            if not items:
+                if all(isinstance(v, dict) for v in raw_data.values()):
+                    items = list(raw_data.values())
+                else:
+                    items = [raw_data]
+
+        matched = []
+        for item in items:
+            match = True
+            if key is not None and value is not None:
+                item_val = item.get(key)
+                if isinstance(item_val, str) and isinstance(value, str):
+                    if item_val.strip().lower() != str(value).strip().lower():
+                        match = False
+                elif item_val != value:
+                    match = False
+
+            if match and criteria:
+                for c_k, c_v in criteria.items():
+                    it_c_v = item.get(c_k)
+                    if isinstance(it_c_v, str) and isinstance(c_v, str):
+                        if it_c_v.strip().lower() != str(c_v).strip().lower():
+                            match = False
+                            break
+                    elif it_c_v != c_v:
+                        match = False
+                        break
+
+            if match:
+                matched.append(item)
+
+        if multiple:
+            return {
+                "found": len(matched) > 0,
+                "records": matched,
+                "count": len(matched),
+            }
+        else:
+            return {
+                "found": len(matched) > 0,
+                "record": matched[0] if matched else parameters.get("default", {}),
+                "records": matched,
+            }
+
+
 # ── Action Registry ───────────────────────────────────────────────────────────
 
 class ActionRegistry:
@@ -424,6 +512,7 @@ class ActionRegistry:
         self.register(FileOperationAction(workspace_root=workspace_root))
         self.register(DocumentLookupAction(workspace_root=workspace_root))
         self.register(SendOutputAction())
+        self.register(DataLookupAction(workspace_root=workspace_root))
 
     def register(self, action: Action) -> None:
         self._actions[action.name] = action

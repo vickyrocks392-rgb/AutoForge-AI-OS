@@ -30,29 +30,67 @@ class ModelProvider:
         raise NotImplementedError
 
 
-class OllamaModelProvider(ModelProvider):
-    """Local Ollama inference provider with zero paid dependencies."""
+class GenericHTTPModelProvider(ModelProvider):
+    """OpenAI-compatible HTTP inference provider targeting authorized local MLX server."""
 
-    def __init__(self, base_url: str = "http://127.0.0.1:11434", default_model: str = "qwen2.5-coder:7b-instruct-q3_K_M"):
+    def __init__(
+        self,
+        base_url: str = "http://127.0.0.1:19801/v1",
+        default_model: str = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        timeout: float = 60.0,
+    ):
         self.base_url = base_url.rstrip("/")
         self.default_model = default_model
+        self.timeout = timeout
 
-    def invoke(self, prompt: str, system: Optional[str] = None, model: Optional[str] = None, temperature: float = 0.0) -> str:
-        url = f"{self.base_url}/api/generate"
-        payload = {
+    def invoke(
+        self,
+        prompt: str,
+        system: Optional[str] = None,
+        model: Optional[str] = None,
+        temperature: float = 0.0,
+    ) -> str:
+        base = self.base_url
+        if base.endswith("/chat/completions"):
+            endpoint = base
+        elif base.endswith("/v1"):
+            endpoint = f"{base}/chat/completions"
+        else:
+            endpoint = f"{base}/v1/chat/completions"
+
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+
+        payload: Dict[str, Any] = {
             "model": model or self.default_model,
-            "prompt": prompt,
-            "system": system or "You are a precise business automation decision unit. Output strictly valid JSON.",
-            "stream": False,
-            "options": {"temperature": temperature},
+            "messages": messages,
+            "temperature": temperature,
         }
 
-        resp = requests.post(url, json=payload, timeout=90.0)
+        resp = requests.post(endpoint, json=payload, headers={"Content-Type": "application/json"}, timeout=self.timeout)
         if resp.status_code != 200:
-            raise RuntimeError(f"Ollama call failed ({resp.status_code}): {resp.text}")
+            raise RuntimeError(f"MLX inference call failed ({resp.status_code}): {resp.text}")
 
         data = resp.json()
-        return data.get("response", "").strip()
+        choices = data.get("choices", [])
+        if not choices:
+            return ""
+        return choices[0].get("message", {}).get("content", "").strip()
+
+
+class OllamaModelProvider(ModelProvider):
+    """Prohibited legacy Ollama provider; raises frozen inference policy violation."""
+
+    def __init__(self, *args: Any, **kwargs: Any):
+        pass
+
+    def invoke(self, *args: Any, **kwargs: Any) -> str:
+        raise RuntimeError(
+            "AutoForge frozen inference policy violation: Ollama execution is disabled. "
+            "Use GenericHTTPModelProvider with authorized MLX authority (http://127.0.0.1:19801/v1)."
+        )
 
 
 class StepExecutionResult:
@@ -93,7 +131,7 @@ class StepExecutor:
     ):
         self.action_registry = action_registry
         self.approval_manager = approval_manager
-        self.model_provider = model_provider or OllamaModelProvider()
+        self.model_provider = model_provider or GenericHTTPModelProvider()
         self.workspace_root = workspace_root
 
     def execute_step(

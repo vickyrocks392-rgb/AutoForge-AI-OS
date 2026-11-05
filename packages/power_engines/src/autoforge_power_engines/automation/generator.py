@@ -316,15 +316,21 @@ class StandaloneCustomerAutomationGenerator(PowerEngineDeploymentProvider):
 
         # 13. __init__.py
         init_code = (
-            "from .spec import CustomerAutomationSpecification, StepSpec, StepType, ActionSpec, ConditionSpec\n"
+            "from .spec import CustomerAutomationSpecification, StepSpec, StepType, ActionSpec, ConditionSpec, TriggerSpec, TriggerType\n"
             "from .runtime import StandaloneAutomationRuntime, WorkflowExecutionOutcome\n"
             "from .state_machine import WorkflowState, StepExecutionState\n"
             "from .trace import ExecutionTrace, StepExecutionTrace\n"
-            "from .approval import ApprovalStatus, ApprovalRequest\n\n"
+            "from .approval import ApprovalStatus, ApprovalRequest, ApprovalManager\n"
+            "from .idempotency import IdempotencyStore\n"
+            "from .verifier import WorkflowVerifier, VerificationResult\n"
+            "from .actions import ActionRegistry, DataLookupAction, HTTPRequestAction, TransformDataAction, SafeCalculatorAction, FileOperationAction\n"
+            "from .execution import GenericHTTPModelProvider\n\n"
             "__all__ = [\n"
             "    'CustomerAutomationSpecification',\n"
             "    'StepSpec',\n"
             "    'StepType',\n"
+            "    'TriggerSpec',\n"
+            "    'TriggerType',\n"
             "    'ActionSpec',\n"
             "    'ConditionSpec',\n"
             "    'StandaloneAutomationRuntime',\n"
@@ -335,6 +341,17 @@ class StandaloneCustomerAutomationGenerator(PowerEngineDeploymentProvider):
             "    'StepExecutionTrace',\n"
             "    'ApprovalStatus',\n"
             "    'ApprovalRequest',\n"
+            "    'ApprovalManager',\n"
+            "    'IdempotencyStore',\n"
+            "    'WorkflowVerifier',\n"
+            "    'VerificationResult',\n"
+            "    'ActionRegistry',\n"
+            "    'DataLookupAction',\n"
+            "    'HTTPRequestAction',\n"
+            "    'TransformDataAction',\n"
+            "    'SafeCalculatorAction',\n"
+            "    'FileOperationAction',\n"
+            "    'GenericHTTPModelProvider',\n"
             "]\n"
         )
         (workflow_dir / "__init__.py").write_text(init_code, encoding="utf-8")
@@ -536,7 +553,9 @@ import pytest
 from pathlib import Path
 from src.workflow.spec import CustomerAutomationSpecification
 from src.workflow.runtime import StandaloneAutomationRuntime, WorkflowState
-from src.workflow.actions import SafeCalculatorAction, TransformDataAction, FileOperationAction
+from src.workflow.actions import SafeCalculatorAction, TransformDataAction, FileOperationAction, DataLookupAction
+from src.workflow.approval import ApprovalManager, HumanApprovalSpec, ActionRiskLevel
+from src.workflow.idempotency import IdempotencyStore
 
 
 def test_specification_loaded():
@@ -571,5 +590,46 @@ def test_file_operation_action(tmp_path):
     assert write_res["status"] == "written"
     read_res = f_action.execute({"operation": "read", "path": "test.txt"}, {})
     assert read_res["content"] == "hello world"
+
+
+def test_data_lookup_action(tmp_path):
+    records_file = tmp_path / "orders.json"
+    records_file.write_text(json.dumps([
+        {"order_id": "ORD-101", "customer": "Northstar User", "status": "shipped"},
+        {"order_id": "ORD-102", "customer": "Meridian User", "status": "delivered"},
+    ]), encoding="utf-8")
+    lookup = DataLookupAction(workspace_root=str(tmp_path))
+    res = lookup.execute({"file_path": "orders.json", "key": "order_id", "value": "ORD-101"}, {})
+    assert res["found"] is True
+    assert res["record"]["customer"] == "Northstar User"
+
+
+def test_idempotency_store(tmp_path):
+    store = IdempotencyStore(db_path=tmp_path / "idemp.db")
+    key = "test-key-123"
+    exists, _ = store.check_key(key)
+    assert exists is False
+    store.record_start(key, "wf", "wf_test", "exec-001")
+    store.record_complete(key, {"result": "success"})
+    exists2, val = store.check_key(key)
+    assert exists2 is True
+    assert val["result"] == "success"
+
+
+def test_approval_manager():
+    mgr = ApprovalManager()
+    req = mgr.create_request(
+        workflow_id="wf_1",
+        execution_id="exec_1",
+        step_id="step_app",
+        spec=HumanApprovalSpec(
+            reason="High value operation",
+            approval_prompt="Authorize refund $500?",
+            risk_level=ActionRiskLevel.HIGH_RISK,
+        ),
+    )
+    assert req.status.value == "PENDING"
+    dec = mgr.record_decision(req.request_id, approved=True, reviewer_id="mgr_bob", comment="Approved")
+    assert dec.decision.decision.value == "APPROVED"
 '''
         (self.delivery_dir / "tests" / "test_automation_runtime.py").write_text(test_code, encoding="utf-8")

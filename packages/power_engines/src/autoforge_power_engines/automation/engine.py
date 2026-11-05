@@ -249,15 +249,21 @@ class AIAutomationPowerEngine(PowerEngine):
         logger.info("Executing Stage 10 (PACKAGE)")
         gen = self._in_flight_generators[ctx.execution_id]
         manifest = gen.delivery_builder.create_manifest()
+        archive_path, archive_sha = gen.delivery_builder.create_archive(reproducible=True)
 
         ctx.telemetry["packaging"] = {
             "total_files": len(manifest.files_created),
             "manifest_file": str(ctx.delivery_dir / "artifacts" / "manifest.json"),
+            "archive_path": str(archive_path),
+            "archive_sha": archive_sha,
         }
 
         return {
             "files_packaged": len(manifest.files_created),
             "manifest_created": True,
+            "archive_created": True,
+            "archive_path": str(archive_path),
+            "archive_sha": archive_sha,
         }
 
     # ── Stage 11: DELIVER ─────────────────────────────────────────────────────
