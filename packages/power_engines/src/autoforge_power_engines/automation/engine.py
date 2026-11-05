@@ -248,7 +248,9 @@ class AIAutomationPowerEngine(PowerEngine):
     async def _stage_package(self, ctx: PowerEngineContext) -> Dict[str, Any]:
         logger.info("Executing Stage 10 (PACKAGE)")
         gen = self._in_flight_generators[ctx.execution_id]
+        (ctx.delivery_dir / "artifacts").mkdir(parents=True, exist_ok=True)
         manifest = gen.delivery_builder.create_manifest()
+        (ctx.delivery_dir / "artifacts" / "manifest.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
         archive_path, archive_sha = gen.delivery_builder.create_archive(reproducible=True)
 
         ctx.telemetry["packaging"] = {

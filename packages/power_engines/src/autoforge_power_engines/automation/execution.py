@@ -341,11 +341,17 @@ class StepExecutor:
                     )
 
             # Create new approval request and enter wait state
+            resolved_prompt = str(resolve_values_recursively(app_spec.approval_prompt, context))
+            resolved_reason = str(resolve_values_recursively(app_spec.reason, context))
+            resolved_spec = app_spec.model_copy(update={
+                "approval_prompt": resolved_prompt,
+                "reason": resolved_reason,
+            })
             req = self.approval_manager.create_request(
                 workflow_id=workflow_id,
                 execution_id=execution_id,
                 step_id=step.step_id,
-                spec=app_spec,
+                spec=resolved_spec,
                 context_summary=mask_sensitive_data(context.get("inputs", {})),
             )
             return StepExecutionResult(

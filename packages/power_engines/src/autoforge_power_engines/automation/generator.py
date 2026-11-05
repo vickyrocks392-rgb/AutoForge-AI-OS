@@ -137,7 +137,9 @@ class StandaloneCustomerAutomationGenerator(PowerEngineDeploymentProvider):
         (self.delivery_dir / "README.md").write_text(readme_content, encoding="utf-8")
 
         # 8. Create manifest
+        (self.delivery_dir / "artifacts").mkdir(parents=True, exist_ok=True)
         manifest = self.delivery_builder.create_manifest()
+        (self.delivery_dir / "artifacts" / "manifest.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
 
         delivery_report = doc_builder.generate_delivery_report(
             spec=dep_spec,
@@ -231,7 +233,12 @@ class StandaloneCustomerAutomationGenerator(PowerEngineDeploymentProvider):
                 '        for s in self.steps:\n'
                 '            if s.step_id == step_id:\n'
                 '                return s\n'
-                '        return None\n'
+                '        return None\n\n'
+                '    def get_deployment_profile(self):\n'
+                '        class _Profile:\n'
+                '            llm_base_url = "http://127.0.0.1:19801/v1"\n'
+                '            llm_model = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"\n'
+                '        return _Profile()\n'
             )
         (workflow_dir / "spec.py").write_text(clean_spec, encoding="utf-8")
 

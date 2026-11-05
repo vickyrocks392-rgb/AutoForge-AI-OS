@@ -25,6 +25,8 @@ def resolve_variable(ref: str, context: Dict[str, Any]) -> Any:
     for segment in path:
         if isinstance(curr, dict) and segment in curr:
             curr = curr[segment]
+        elif isinstance(curr, (list, tuple)) and segment.isdigit() and int(segment) < len(curr):
+            curr = curr[int(segment)]
         elif hasattr(curr, segment):
             curr = getattr(curr, segment)
         else:
@@ -87,13 +89,33 @@ class ConditionEvaluator:
             elif op in ("neq", "!="):
                 return left != right
             elif op in ("gt", ">"):
-                return float(left) > float(right)
+                if left is None or right is None:
+                    return False
+                try:
+                    return float(left) > float(right)
+                except (ValueError, TypeError):
+                    return str(left) > str(right)
             elif op in ("gte", ">="):
-                return float(left) >= float(right)
+                if left is None or right is None:
+                    return False
+                try:
+                    return float(left) >= float(right)
+                except (ValueError, TypeError):
+                    return str(left) >= str(right)
             elif op in ("lt", "<"):
-                return float(left) < float(right)
+                if left is None or right is None:
+                    return False
+                try:
+                    return float(left) < float(right)
+                except (ValueError, TypeError):
+                    return str(left) < str(right)
             elif op in ("lte", "<="):
-                return float(left) <= float(right)
+                if left is None or right is None:
+                    return False
+                try:
+                    return float(left) <= float(right)
+                except (ValueError, TypeError):
+                    return str(left) <= str(right)
             elif op == "contains":
                 if left is None:
                     return False

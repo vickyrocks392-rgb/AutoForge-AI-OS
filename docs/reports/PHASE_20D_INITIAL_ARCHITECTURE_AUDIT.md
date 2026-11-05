@@ -91,3 +91,4 @@ The `packages/power_engines/src/autoforge_power_engines/automation/` package con
 10. **Gate 10:** Independent Customer Workflow Acceptance (All frozen scenarios executed)
 11. **Gate 11:** Provenance & Local Inference Verification (Tokens generated on M6 GPU, manifest verified)
 12. **Gate 12:** Full Regression & Final Certification (Complete test suite, final report)
+

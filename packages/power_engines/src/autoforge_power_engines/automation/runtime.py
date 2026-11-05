@@ -78,9 +78,19 @@ class StandaloneAutomationRuntime:
         )
         self.approval_manager = ApprovalManager()
         self.idempotency_store = IdempotencyStore(db_path=state_db_path)
+        profile_url = "http://127.0.0.1:19801/v1"
+        profile_model = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"
+        if hasattr(spec, "get_deployment_profile"):
+            try:
+                prof = spec.get_deployment_profile()
+                profile_url = getattr(prof, "llm_base_url", profile_url)
+                profile_model = getattr(prof, "llm_model", profile_model)
+            except Exception:
+                pass
+
         self.model_provider = model_provider or GenericHTTPModelProvider(
-            base_url=spec.get_deployment_profile().llm_base_url,
-            default_model=spec.get_deployment_profile().llm_model,
+            base_url=profile_url,
+            default_model=profile_model,
         )
         self.step_executor = StepExecutor(
             action_registry=self.action_registry,
@@ -354,7 +364,16 @@ class StandaloneAutomationRuntime:
     def _resolve_output_mapping(self, context: Dict[str, Any]) -> Dict[str, Any]:
         """Maps final output variables per spec.output_mapping."""
         if not self.spec.output_mapping:
-            # Default to all step outputs
-            return {k: v.get("output", {}) for k, v in context.get("steps", {}).items()}
+            res = {k: v.get("output", {}) for k, v in context.get("steps", {}).items()}
+            for step_id, step_info in context.get("steps", {}).items():
+                out = step_info.get("output", {})
+                if isinstance(out, dict):
+                    if "output" in out and isinstance(out["output"], dict):
+                        for k, v in out["output"].items():
+                            res[k] = v
+                    for k, v in out.items():
+                        if k not in res:
+                            res[k] = v
+            return res
 
         return {k: resolve_values_recursively(v, context) for k, v in self.spec.output_mapping.items()}

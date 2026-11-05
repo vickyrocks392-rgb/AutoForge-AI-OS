@@ -142,9 +142,32 @@ class SafeCalculatorEvaluator(ast.NodeVisitor):
         return self.visit(tree.body)
 
     def visit_Constant(self, node: ast.Constant) -> Any:
-        if isinstance(node.value, (int, float)):
+        if isinstance(node.value, (int, float, bool)):
             return node.value
         raise ValueError(f"Unsupported constant type in math expression: {type(node.value)}")
+
+    def visit_Compare(self, node: ast.Compare) -> Any:
+        left = self.visit(node.left)
+        for op, comparator in zip(node.ops, node.comparators):
+            right = self.visit(comparator)
+            if isinstance(op, ast.Eq) and not (left == right):
+                return False
+            elif isinstance(op, ast.NotEq) and not (left != right):
+                return False
+            elif isinstance(op, ast.Lt) and not (left < right):
+                return False
+            elif isinstance(op, ast.LtE) and not (left <= right):
+                return False
+            elif isinstance(op, ast.Gt) and not (left > right):
+                return False
+            elif isinstance(op, ast.GtE) and not (left >= right):
+                return False
+            left = right
+        return True
+
+    def visit_IfExp(self, node: ast.IfExp) -> Any:
+        test_val = self.visit(node.test)
+        return self.visit(node.body) if test_val else self.visit(node.orelse)
 
     def visit_Name(self, node: ast.Name) -> Any:
         if node.id in self.variables:
