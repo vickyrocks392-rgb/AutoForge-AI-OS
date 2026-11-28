@@ -18,7 +18,14 @@ Never converts INCONCLUSIVE to PASS.
 from __future__ import annotations
 
 import ast
+import glob
+import json
+import os
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -53,6 +60,94 @@ class UnitVerificationReport(BaseModel):
     behavior_report: Optional[BehaviorEquivalenceReport] = None
 
 
+class ToolchainDiscoveryService:
+    """
+    Discovers and validates local platform compilers/interpreters strictly offline.
+    """
+
+    @staticmethod
+    def _probe_binary(binary_path: str, version_flag: str = "--version") -> Optional[str]:
+        try:
+            proc = subprocess.run(
+                [binary_path, version_flag],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if proc.returncode == 0:
+                return (proc.stdout or proc.stderr).strip().splitlines()[0]
+        except Exception:
+            pass
+        return None
+
+    @classmethod
+    def discover_javac(cls) -> Optional[str]:
+        candidates: List[str] = []
+        java_home = os.environ.get("JAVA_HOME")
+        if java_home:
+            candidates.append(str(Path(java_home) / "bin" / "javac"))
+        candidates.extend([
+            "/opt/homebrew/opt/openjdk/bin/javac",
+            "/opt/homebrew/opt/openjdk@21/bin/javac",
+        ])
+        candidates.extend(sorted(glob.glob("/Library/Java/JavaVirtualMachines/*/Contents/Home/bin/javac")))
+        which_javac = shutil.which("javac")
+        if which_javac:
+            candidates.append(which_javac)
+
+        seen = set()
+        for cand in candidates:
+            if not cand or cand in seen:
+                continue
+            seen.add(cand)
+            if Path(cand).is_file() and cls._probe_binary(cand, "-version") is not None:
+                return cand
+        return None
+
+    @classmethod
+    def discover_tsc(cls, working_dir: Optional[Path] = None) -> Optional[str]:
+        candidates: List[str] = []
+        if working_dir:
+            candidates.append(str(Path(working_dir) / "node_modules" / ".bin" / "tsc"))
+        candidates.append("/opt/homebrew/bin/tsc")
+        which_tsc = shutil.which("tsc")
+        if which_tsc:
+            candidates.append(which_tsc)
+
+        seen = set()
+        for cand in candidates:
+            if not cand or cand in seen:
+                continue
+            seen.add(cand)
+            if Path(cand).is_file() and cls._probe_binary(cand, "--version") is not None:
+                return cand
+        return None
+
+    @classmethod
+    def discover_python(cls) -> str:
+        return sys.executable
+
+    @classmethod
+    def discover_all(cls, working_dir: Optional[Path] = None) -> Dict[str, Dict[str, Optional[str]]]:
+        javac_path = cls.discover_javac()
+        tsc_path = cls.discover_tsc(working_dir)
+        py_path = cls.discover_python()
+        return {
+            "python": {
+                "path": py_path,
+                "version": cls._probe_binary(py_path, "--version"),
+            },
+            "typescript": {
+                "path": tsc_path,
+                "version": cls._probe_binary(tsc_path, "--version") if tsc_path else None,
+            },
+            "java": {
+                "path": javac_path,
+                "version": cls._probe_binary(javac_path, "-version") if javac_path else None,
+            },
+        }
+
+
 class VerificationEngine:
     """
     Deterministic verifier for transformed code and generated suites.
@@ -80,7 +175,15 @@ class VerificationEngine:
             re.compile(r"\bprint\s+[^\(]", re.IGNORECASE),  # Python 2 print statement
             re.compile(r"\braw_input\s*\(", re.IGNORECASE),
             re.compile(r"\bxrange\s*\(", re.IGNORECASE),
-        ]
+        ],
+        "typescript": [
+            re.compile(r"\bmodule\.exports\b"),
+            re.compile(r"\brequire\s*\("),
+        ],
+        "ts": [
+            re.compile(r"\bmodule\.exports\b"),
+            re.compile(r"\brequire\s*\("),
+        ],
     }
 
     @classmethod
@@ -168,6 +271,21 @@ class VerificationEngine:
                 details="Java structural syntax checks passed.",
             )
 
+        elif target_lang.lower() in ("typescript", "ts"):
+            brace_depth = content.count("{") - content.count("}")
+            if brace_depth != 0:
+                return VerificationCheck(
+                    name="syntax_check",
+                    status=VerificationStatus.FAIL,
+                    details=f"TypeScript unbalanced braces: depth={brace_depth}",
+                    diagnostics=[f"Unbalanced braces depth {brace_depth}"],
+                )
+            return VerificationCheck(
+                name="syntax_check",
+                status=VerificationStatus.PASS,
+                details="TypeScript structural syntax checks passed.",
+            )
+
         return VerificationCheck(
             name="syntax_check",
             status=VerificationStatus.INCONCLUSIVE,
@@ -182,10 +300,10 @@ class VerificationEngine:
         target_lang: str,
         runner: Optional[SafeExecutionRunner] = None,
     ) -> VerificationCheck:
-        """Executes actual compiler if available (e.g. javac for Java)."""
-        if target_lang.lower() == "java":
-            import shutil
-            javac_path = shutil.which("javac")
+        """Executes actual offline compiler (javac, tsc, py_compile) via ToolchainDiscoveryService."""
+        lang = target_lang.lower()
+        if lang == "java":
+            javac_path = ToolchainDiscoveryService.discover_javac()
             if not javac_path:
                 return VerificationCheck(
                     name="compilation_check",
@@ -197,21 +315,20 @@ class VerificationEngine:
                 rel_file = str(target_path.relative_to(working_dir))
             except ValueError:
                 rel_file = str(target_path)
-            # Compile with -d to temporary output
-            res = exec_runner.run(["javac", "-d", "/tmp", rel_file])
+            with tempfile.TemporaryDirectory(prefix="af_javac_") as tmp_out:
+                cmd = [javac_path, "-d", tmp_out]
+                src_main = working_dir / "src" / "main" / "java"
+                if src_main.is_dir():
+                    cmd.extend(["-sourcepath", str(src_main)])
+                cmd.append(rel_file)
+                res = exec_runner.run(cmd)
             if res.success:
                 return VerificationCheck(
                     name="compilation_check",
                     status=VerificationStatus.PASS,
-                    details="Java compilation succeeded via javac.",
+                    details=f"Java compilation succeeded via {javac_path}.",
                 )
             err_msg = res.stderr.strip() or res.stdout.strip()
-            if "Unable to locate a Java Runtime" in err_msg or "No Java runtime present" in err_msg:
-                return VerificationCheck(
-                    name="compilation_check",
-                    status=VerificationStatus.INCONCLUSIVE,
-                    details="Java runtime not installed on host environment.",
-                )
             return VerificationCheck(
                 name="compilation_check",
                 status=VerificationStatus.FAIL,
@@ -219,8 +336,45 @@ class VerificationEngine:
                 diagnostics=[err_msg],
             )
 
-        elif target_lang.lower() == "python":
-            # Python compiles to bytecode via py_compile
+        elif lang in ("typescript", "ts"):
+            tsc_path = ToolchainDiscoveryService.discover_tsc(working_dir)
+            if not tsc_path:
+                return VerificationCheck(
+                    name="compilation_check",
+                    status=VerificationStatus.INCONCLUSIVE,
+                    details="Local tsc compiler not found (offline boundary prohibits npx).",
+                )
+            exec_runner = runner or SafeExecutionRunner(working_dir=working_dir)
+            tsconfig = working_dir / "tsconfig.json"
+            if tsconfig.is_file():
+                cmd = [tsc_path, "--noEmit", "-p", str(tsconfig)]
+            else:
+                cmd = [
+                    tsc_path,
+                    "--noEmit",
+                    "--target", "ES2022",
+                    "--module", "NodeNext",
+                    "--moduleResolution", "NodeNext",
+                    "--strict",
+                    "--skipLibCheck",
+                    str(target_path),
+                ]
+            res = exec_runner.run(cmd)
+            if res.success:
+                return VerificationCheck(
+                    name="compilation_check",
+                    status=VerificationStatus.PASS,
+                    details=f"TypeScript typecheck succeeded via {tsc_path}.",
+                )
+            err_msg = res.stderr.strip() or res.stdout.strip()
+            return VerificationCheck(
+                name="compilation_check",
+                status=VerificationStatus.FAIL,
+                details="TypeScript compilation failed.",
+                diagnostics=[err_msg],
+            )
+
+        elif lang == "python":
             import py_compile
             try:
                 py_compile.compile(str(target_path), doraise=True)
@@ -279,6 +433,35 @@ class VerificationEngine:
         ))
 
         content = target_path.read_text(encoding="utf-8", errors="replace")
+
+        non_code_suffixes = {".json", ".md", ".txt", ".csv", ".yml", ".yaml", ".xml", ".toml"}
+        if target_path.suffix.lower() in non_code_suffixes:
+            if target_path.suffix.lower() == ".json":
+                try:
+                    json.loads(content)
+                    checks.append(VerificationCheck(
+                        name="json_syntax_check",
+                        status=VerificationStatus.PASS,
+                        details="Valid JSON asset.",
+                    ))
+                except json.JSONDecodeError as je:
+                    checks.append(VerificationCheck(
+                        name="json_syntax_check",
+                        status=VerificationStatus.FAIL,
+                        details=f"Invalid JSON: {je}",
+                        diagnostics=[str(je)],
+                    ))
+                    diagnostics.append(str(je))
+            overall = VerificationStatus.FAIL if any(c.status == VerificationStatus.FAIL for c in checks) else VerificationStatus.PASS
+            return UnitVerificationReport(
+                unit_id=unit_id,
+                source_file=source_file,
+                target_file=str(target_path),
+                overall_status=overall,
+                checks=checks,
+                diagnostics=diagnostics,
+                behavior_report=behavior_report,
+            )
 
         # 2. Syntax
         syn_check = cls.check_syntax(target_path, target_lang)

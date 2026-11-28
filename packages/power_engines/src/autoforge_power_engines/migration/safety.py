@@ -28,6 +28,8 @@ ALLOWLISTED_COMMANDS: Set[str] = {
     "python3",
     "python",
     "pytest",
+    "tsc",
+    "node",
     "git",
     "mvn",
     "gradle",
