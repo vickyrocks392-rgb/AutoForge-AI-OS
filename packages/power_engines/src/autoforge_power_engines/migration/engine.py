@@ -26,7 +26,13 @@ from autoforge_power_engines.migration.transformation import TransformationPipel
 from autoforge_power_engines.migration.verifier import VerificationEngine, UnitVerificationReport, VerificationStatus
 from autoforge_power_engines.migration.repair import BoundedRepairEngine, BoundedRepairReport
 from autoforge_power_engines.migration.completeness import CompletenessAuditor, MigrationCompletenessManifest
-from autoforge_power_engines.migration.telemetry import MigrationTelemetryCollector, PerformanceMetrics
+from autoforge_power_engines.migration.telemetry import (
+    AUTHORIZED_MLX_BASE_URL,
+    AUTHORIZED_MLX_MODEL,
+    GenericHTTPModelProvider,
+    MigrationTelemetryCollector,
+    PerformanceMetrics,
+)
 from autoforge_power_engines.migration.generator import StandaloneCustomerMigrationGenerator
 from autoforge_power_engines.risk import PowerEngineRiskEvaluator
 
@@ -45,9 +51,14 @@ class CodeMigrationPowerEngine(PowerEngine):
         event_sink: Optional[Callable[[Dict[str, Any]], None]] = None,
         risk_evaluator: Optional[PowerEngineRiskEvaluator] = None,
         ai_inference_fn: Optional[Callable[[str], str]] = None,
+        model_provider: Optional[GenericHTTPModelProvider] = None,
     ):
         super().__init__(event_sink=event_sink, risk_evaluator=risk_evaluator)
         self.ai_inference_fn = ai_inference_fn
+        self.model_provider = model_provider or GenericHTTPModelProvider(
+            base_url=AUTHORIZED_MLX_BASE_URL,
+            default_model=AUTHORIZED_MLX_MODEL,
+        )
         # In-flight execution states keyed by execution_id
         self._in_flight_specs: Dict[str, CustomerMigrationSpecification] = {}
         self._in_flight_inventories: Dict[str, CodebaseInventory] = {}
@@ -237,8 +248,32 @@ class CodeMigrationPowerEngine(PowerEngine):
         trans_start = time.perf_counter()
 
         for unit in plan.units:
-            rec = pipeline.transform_unit(unit, context={"spec": spec})
+            def _unit_ai_fn(
+                prompt: str,
+                system: Optional[str] = None,
+                _unit_id: str = unit.unit_id,
+            ) -> str:
+                if self.ai_inference_fn is not None:
+                    return self.ai_inference_fn(prompt)
+                res = self.model_provider.invoke_with_telemetry(prompt=prompt, system=system)
+                telemetry.record_inference(res, unit_id=_unit_id, purpose="transform")
+                return res.content
+
+            rec = pipeline.transform_unit(
+                unit,
+                context={
+                    "spec": spec,
+                    "model_provider": self.model_provider,
+                    "telemetry": telemetry,
+                    "ai_inference_fn": _unit_ai_fn,
+                },
+            )
             records.append(rec)
+            unit_model_used = (
+                self.model_provider.default_model
+                if any(ev.get("unit_id") == unit.unit_id for ev in telemetry.inference_events)
+                else None
+            )
             telemetry.record_trace(
                 unit_id=unit.unit_id,
                 source_file=unit.source_path,
@@ -246,6 +281,7 @@ class CodeMigrationPowerEngine(PowerEngine):
                 stage="TRANSFORM",
                 status="SUCCESS" if rec.success else "FAILED",
                 duration_ms=rec.duration_ms,
+                model_used=unit_model_used,
                 error_message=rec.error_message,
             )
 
@@ -522,6 +558,16 @@ class CodeMigrationPowerEngine(PowerEngine):
         violations = generator.delivery_builder.sanitize_proprietary_boundary()
 
         ctx.telemetry["final_telemetry"] = metrics.model_dump()
+        ctx.telemetry["inference_telemetry"] = {
+            "endpoint": self.model_provider.base_url,
+            "model": self.model_provider.default_model,
+            "model_calls": metrics.model_calls,
+            "prompt_tokens": metrics.prompt_tokens,
+            "completion_tokens": metrics.completion_tokens,
+            "model_time_s": round(metrics.model_time_s, 4),
+            "llm_tokens_per_sec": round(metrics.llm_tokens_per_sec, 2),
+            "events": telemetry.inference_events,
+        }
 
         return {
             "status": "delivered",
@@ -530,4 +576,7 @@ class CodeMigrationPowerEngine(PowerEngine):
             "proprietary_violations_count": len(violations),
             "migration_nloc_per_hour": metrics.migration_nloc_per_hour,
             "total_wall_time_s": metrics.total_wall_time_s,
+            "model_calls": metrics.model_calls,
+            "prompt_tokens": metrics.prompt_tokens,
+            "completion_tokens": metrics.completion_tokens,
         }

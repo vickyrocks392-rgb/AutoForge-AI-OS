@@ -15,7 +15,21 @@ import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
+import requests
 from pydantic import BaseModel, Field
+
+AUTHORIZED_MLX_BASE_URL = "http://127.0.0.1:19801/v1"
+AUTHORIZED_MLX_MODEL = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"
+PROHIBITED_OLLAMA_PORTS = {11434}
+PROHIBITED_CLOUD_HOSTS = {
+    "api.openai.com",
+    "api.anthropic.com",
+    "generativelanguage.googleapis.com",
+    "api.groq.com",
+    "api.together.xyz",
+    "openrouter.ai",
+}
 
 
 # Secret masking regex
@@ -89,6 +103,162 @@ class PerformanceMetrics(BaseModel):
             self.migration_nloc_per_hour = self.source_nloc / hours
 
 
+class MLXInferenceResult(BaseModel):
+    """Structured result and token telemetry from a local MLX inference call."""
+    content: str
+    model: str
+    endpoint: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    duration_s: float = 0.0
+
+
+class GenericHTTPModelProvider:
+    """
+    OpenAI-compatible HTTP inference provider targeting the frozen local MLX authority.
+    Strictly enforces http://127.0.0.1:19801/v1 and rejects Ollama (11434) or cloud fallback.
+    """
+
+    def __init__(
+        self,
+        base_url: str = AUTHORIZED_MLX_BASE_URL,
+        default_model: str = AUTHORIZED_MLX_MODEL,
+        timeout: float = 120.0,
+    ):
+        self.base_url = self._validate_endpoint(base_url)
+        self.default_model = self._validate_model(default_model)
+        self.timeout = timeout
+
+    @staticmethod
+    def _validate_endpoint(base_url: str) -> str:
+        cleaned = base_url.strip().rstrip("/")
+        parsed = urlparse(cleaned)
+        host = (parsed.hostname or "").lower()
+        port = parsed.port
+
+        if port in PROHIBITED_OLLAMA_PORTS or "ollama" in cleaned.lower():
+            raise RuntimeError(
+                "AutoForge frozen inference policy violation: Ollama endpoint is prohibited. "
+                f"Expected authorized local MLX authority at {AUTHORIZED_MLX_BASE_URL}."
+            )
+        if host in PROHIBITED_CLOUD_HOSTS or host not in {"127.0.0.1", "localhost"}:
+            raise RuntimeError(
+                "AutoForge frozen inference policy violation: external/cloud inference is prohibited "
+                f"(got host '{host}'). Expected {AUTHORIZED_MLX_BASE_URL}."
+            )
+        if port != 19801:
+            raise RuntimeError(
+                "AutoForge frozen inference policy violation: unapproved local port "
+                f"{port}. Must target authorized MLX port 19801."
+            )
+        return cleaned
+
+    @staticmethod
+    def _validate_model(model: str) -> str:
+        cleaned = (model or "").strip()
+        if not cleaned or cleaned != AUTHORIZED_MLX_MODEL:
+            raise RuntimeError(
+                "AutoForge frozen inference policy violation: unapproved model "
+                f"'{cleaned}'. Must use '{AUTHORIZED_MLX_MODEL}'."
+            )
+        return cleaned
+
+    def health_check(self) -> Dict[str, Any]:
+        """Verifies the local MLX authority server is reachable and serving models."""
+        models_url = f"{self.base_url}/models" if self.base_url.endswith("/v1") else f"{self.base_url}/v1/models"
+        try:
+            resp = requests.get(models_url, timeout=min(self.timeout, 10.0))
+        except requests.RequestException as exc:
+            raise RuntimeError(
+                f"Local MLX authority unreachable at {models_url}: {exc}"
+            ) from exc
+        if resp.status_code != 200:
+            raise RuntimeError(
+                f"Local MLX authority health check failed ({resp.status_code}): {resp.text}"
+            )
+        return resp.json()
+
+    def invoke_with_telemetry(
+        self,
+        prompt: str,
+        system: Optional[str] = None,
+        model: Optional[str] = None,
+        temperature: float = 0.0,
+        max_tokens: int = 2048,
+    ) -> MLXInferenceResult:
+        """Invokes the local MLX server and returns content + token/duration telemetry."""
+        target_model = self._validate_model(model or self.default_model)
+        endpoint = (
+            self.base_url
+            if self.base_url.endswith("/chat/completions")
+            else (f"{self.base_url}/chat/completions" if self.base_url.endswith("/v1") else f"{self.base_url}/v1/chat/completions")
+        )
+
+        messages: List[Dict[str, str]] = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+
+        payload: Dict[str, Any] = {
+            "model": target_model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+
+        t0 = time.perf_counter()
+        try:
+            resp = requests.post(
+                endpoint,
+                json=payload,
+                headers={"Content-Type": "application/json"},
+                timeout=self.timeout,
+            )
+        except requests.RequestException as exc:
+            raise RuntimeError(f"MLX inference call failed (connection error to {endpoint}): {exc}") from exc
+        duration_s = time.perf_counter() - t0
+
+        if resp.status_code != 200:
+            raise RuntimeError(f"MLX inference call failed ({resp.status_code}): {resp.text}")
+
+        data = resp.json()
+        choices = data.get("choices", [])
+        if not choices:
+            raise RuntimeError("MLX inference call returned empty choices.")
+
+        content = choices[0].get("message", {}).get("content", "").strip()
+        usage = data.get("usage", {}) or {}
+        prompt_tokens = int(usage.get("prompt_tokens", 0) or 0)
+        completion_tokens = int(usage.get("completion_tokens", 0) or 0)
+        total_tokens = int(usage.get("total_tokens", prompt_tokens + completion_tokens) or 0)
+
+        return MLXInferenceResult(
+            content=content,
+            model=data.get("model", target_model),
+            endpoint=endpoint,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            duration_s=duration_s,
+        )
+
+    def invoke(
+        self,
+        prompt: str,
+        system: Optional[str] = None,
+        model: Optional[str] = None,
+        temperature: float = 0.0,
+    ) -> str:
+        """Convenience wrapper returning only the generated text."""
+        return self.invoke_with_telemetry(
+            prompt=prompt,
+            system=system,
+            model=model,
+            temperature=temperature,
+        ).content
+
+
 class MigrationTelemetryCollector:
     """
     Collects performance metrics and unit traces during execution.
@@ -98,7 +268,31 @@ class MigrationTelemetryCollector:
         self.migration_id = migration_id
         self.metrics = PerformanceMetrics()
         self.traces: List[MigrationUnitTrace] = []
+        self.inference_events: List[Dict[str, Any]] = []
         self._start_time: float = time.perf_counter()
+
+    def record_inference(
+        self,
+        result: MLXInferenceResult,
+        unit_id: Optional[str] = None,
+        purpose: str = "transform",
+    ) -> None:
+        """Records token counts, duration, and endpoint metadata for an MLX call."""
+        self.metrics.model_calls += 1
+        self.metrics.prompt_tokens += result.prompt_tokens
+        self.metrics.completion_tokens += result.completion_tokens
+        self.metrics.model_time_s += result.duration_s
+        self.inference_events.append({
+            "unit_id": unit_id,
+            "purpose": purpose,
+            "endpoint": result.endpoint,
+            "model": result.model,
+            "prompt_tokens": result.prompt_tokens,
+            "completion_tokens": result.completion_tokens,
+            "total_tokens": result.total_tokens,
+            "duration_s": round(result.duration_s, 4),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
 
     def record_trace(
         self,
