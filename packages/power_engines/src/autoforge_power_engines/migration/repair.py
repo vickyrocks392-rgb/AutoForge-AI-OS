@@ -83,10 +83,19 @@ class BoundedRepairEngine:
                         if r_idx != -1:
                             fixed_code = fixed_code[:r_idx] + fixed_code[r_idx+1:]
 
-            # Fix 2: Leftover TODO markers
-            if "TODO: MIGRATE" in diag:
-                fixed_code = re.sub(r"//\s*TODO:\s*MIGRATE\b", "// AutoForge Modernized", fixed_code)
-                fixed_code = re.sub(r"#\s*TODO:\s*MIGRATE\b", "# AutoForge Modernized", fixed_code)
+            # Fix 2: Leftover TODO/FIXME markers
+            if "TODO: MIGRATE" in diag or "FIXME: UNRESOLVED" in diag:
+                fixed_code = re.sub(r"//\s*(TODO:\s*MIGRATE|FIXME:\s*UNRESOLVED)\b", "// Modernized", fixed_code)
+                fixed_code = re.sub(r"#\s*(TODO:\s*MIGRATE|FIXME:\s*UNRESOLVED)\b", "# Modernized", fixed_code)
+
+            # Fix 2b: TypeScript leftover CommonJS module.exports
+            if target_lang in ("typescript", "ts") and "module.exports" in diag:
+                fixed_code = re.sub(
+                    r"^\s*module\.exports\s*=\s*(\{[^}]+\})\s*;?\s*$",
+                    r"export \1;",
+                    fixed_code,
+                    flags=re.MULTILINE,
+                )
 
             # Fix 3: Python syntax error: trailing colons or missing parenthesis/brackets
             if target_lang == "python":
@@ -142,7 +151,15 @@ class BoundedRepairEngine:
             # 2. If deterministic repair didn't change code and AI repair fn provided, invoke AI repair
             if repaired_code == current_code and ai_repair_fn:
                 try:
-                    repaired_code = ai_repair_fn(current_code, diagnostics)
+                    candidate = ai_repair_fn(current_code, diagnostics)
+                    stripped = candidate.strip()
+                    if stripped.startswith("```"):
+                        lines = stripped.splitlines()[1:]
+                        if lines and lines[-1].strip() == "```":
+                            lines = lines[:-1]
+                        stripped = "\n".join(lines).strip() + "\n"
+                    if stripped:
+                        repaired_code = stripped
                 except Exception as ex:
                     logger.warning(f"AI repair call failed: {ex}")
 

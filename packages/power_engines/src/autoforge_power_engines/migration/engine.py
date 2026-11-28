@@ -24,6 +24,7 @@ from autoforge_power_engines.migration.approval import ApprovalManager, Approval
 from autoforge_power_engines.migration.strategy import MigrationStrategyRegistry
 from autoforge_power_engines.migration.transformation import TransformationPipeline, TransformationRecord
 from autoforge_power_engines.migration.verifier import VerificationEngine, UnitVerificationReport, VerificationStatus
+from autoforge_power_engines.migration.equivalence import BaselineCharacterizer
 from autoforge_power_engines.migration.repair import BoundedRepairEngine, BoundedRepairReport
 from autoforge_power_engines.migration.completeness import CompletenessAuditor, MigrationCompletenessManifest
 from autoforge_power_engines.migration.telemetry import (
@@ -162,6 +163,15 @@ class CodeMigrationPowerEngine(PowerEngine):
         analyzer = SourceAnalyzer(inventory)
         analysis_report = analyzer.analyze()
         self._in_flight_analyses[ctx.execution_id] = analysis_report
+
+        # Baseline characterization before any transformations (chmod 444)
+        workspace_root = ctx.output_root / ctx.project_id / "workspace"
+        source_input_dir = workspace_root / "customer_input"
+        baseline_report = BaselineCharacterizer(
+            source_input_dir=source_input_dir,
+            workspace_root=workspace_root,
+        ).characterize()
+        ctx.telemetry["baseline"] = baseline_report.model_dump()
 
         # Evaluate overall risk
         overall_risk = MigrationRiskClassifier.evaluate_overall(
@@ -432,6 +442,7 @@ class CodeMigrationPowerEngine(PowerEngine):
 
         repair_engine = BoundedRepairEngine(max_iterations=spec.max_repair_iterations)
         repaired_count = 0
+        repair_evidence: List[Dict[str, Any]] = []
 
         for report in failing_reports:
             unit = next((u for u in plan.units if u.unit_id == report.unit_id), None)
@@ -448,13 +459,31 @@ class CodeMigrationPowerEngine(PowerEngine):
                     working_dir=target_dir,
                 )
 
+            def ai_repair_fn(code: str, diagnostics: List[str], _unit_id: str = unit.unit_id, _lang: str = unit.target_language) -> str:
+                prompt = (
+                    f"Fix the following {_lang} file that failed verification.\n"
+                    f"Diagnostics:\n" + "\n".join(f"- {d}" for d in diagnostics) + "\n\n"
+                    f"Output ONLY the corrected {_lang} code with no markdown explanation.\n\n"
+                    f"```{_lang}\n{code}\n```"
+                )
+                if self.ai_inference_fn is not None:
+                    return self.ai_inference_fn(prompt)
+                res = self.model_provider.invoke_with_telemetry(
+                    prompt=prompt,
+                    system=f"You are a senior {_lang} compiler repair engineer. Output only valid code.",
+                )
+                telemetry.record_inference(res, unit_id=_unit_id, purpose="repair")
+                return res.content
+
             res = repair_engine.execute_repair_loop(
                 unit_id=unit.unit_id,
                 target_path=target_p,
                 target_lang=unit.target_language,
                 initial_verification=report,
                 verify_fn=verify_fn,
+                ai_repair_fn=ai_repair_fn,
             )
+            repair_evidence.append(res.model_dump())
 
             if res.repaired:
                 repaired_count += 1
@@ -472,6 +501,7 @@ class CodeMigrationPowerEngine(PowerEngine):
                 error_message=res.error_message,
             )
 
+        ctx.telemetry["repair_cycle_evidence"] = repair_evidence
         telemetry.metrics.repair_time_s = time.perf_counter() - r_start
         return {
             "repaired": repaired_count > 0,
