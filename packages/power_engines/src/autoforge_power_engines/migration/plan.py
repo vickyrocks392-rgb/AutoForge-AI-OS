@@ -82,24 +82,32 @@ class MigrationPlanner:
         target_lang = self.spec.target_language.lower()
 
         if target_lang == "java":
-            # COBOL / JCL to Java
-            base = re_sub_name = Path(p).stem.replace("-", "_").title()
+            # Preserve existing src/main/java or src/test/java layout if present
+            if p.startswith("src/main/java/") or p.startswith("src/test/java/"):
+                return p
+            base = Path(p).stem.replace("-", "_").title()
             if source_lang == "cobol":
-                return f"src/main/java/com/autoforge/migrated/{re_sub_name}.java"
+                return f"src/main/java/com/migrated/{base}.java"
             elif source_lang == "sql":
-                return f"src/main/resources/schema.sql"
+                return "src/main/resources/schema.sql"
             elif source_lang == "jcl":
-                return f"src/main/java/com/autoforge/migrated/batch/{re_sub_name}Job.java"
-            return f"src/main/java/com/autoforge/migrated/{Path(p).stem}.java"
+                return f"src/main/java/com/migrated/batch/{base}Job.java"
+            return f"src/main/java/com/migrated/{Path(p).stem}.java"
 
         elif target_lang == "python":
+            if p.startswith("src/") or p.startswith("tests/"):
+                return p
             if Path(p).suffix.lower() == ".py":
                 return f"src/{Path(p).stem}.py"
-            return f"src/{Path(p).stem}.py"
+            return rel_source
 
         elif target_lang in ("typescript", "javascript"):
             ext = ".ts" if target_lang == "typescript" else ".js"
-            return f"src/{Path(p).stem}{ext}"
+            if Path(p).suffix.lower() in (".js", ".jsx", ".ts", ".tsx"):
+                if p.startswith("src/") or p.startswith("tests/"):
+                    return str(Path(p).with_suffix(ext))
+                return f"src/{Path(p).stem}{ext}"
+            return rel_source
 
         # Default fallback
         return f"target/{rel_source}"
@@ -138,20 +146,31 @@ class MigrationPlanner:
                 units.append(unit)
                 continue
 
-            # Binary files
-            if file_rec.is_binary:
+            # Binary, documentation, data, or non-code config/manifest files -> COPY_AS_IS
+            translatable_langs = {"python", "javascript", "typescript", "java", "cobol", "jcl", "sql"}
+            if file_rec.is_binary or (
+                file_rec.classification in (
+                    FileClassification.DOCUMENTATION,
+                    FileClassification.UNSUPPORTED,
+                    FileClassification.BUILD,
+                    FileClassification.DEPENDENCY_MANIFEST,
+                    FileClassification.CONFIG,
+                )
+                and (file_rec.language or "").lower() not in translatable_langs
+            ) or (file_rec.language or "").lower() not in translatable_langs:
+                target_copy_path = f"resources/{Path(rel).name}" if file_rec.is_binary else rel
                 unit = TransformationUnit(
                     source_path=rel,
-                    target_path=f"resources/{Path(rel).name}",
+                    target_path=target_copy_path,
                     transformation_type=TransformationUnitType.COPY_AS_IS,
-                    source_language=None,
+                    source_language=file_rec.language,
                     target_language=self.spec.target_language,
                     risk_level=MigrationRiskLevel.LOW,
                     approval_required=False,
-                    expected_behavior="Copied as raw binary asset",
+                    expected_behavior="Copied as-is asset/fixture/manifest",
                     verification_strategy="checksum_match",
                     source_sha256=file_rec.sha256,
-                    lineage={"source": rel, "transformation": "COPY_AS_IS", "target": f"resources/{Path(rel).name}", "verification": "sha256"},
+                    lineage={"source": rel, "transformation": "COPY_AS_IS", "target": target_copy_path, "verification": "sha256"},
                 )
                 units.append(unit)
                 continue
