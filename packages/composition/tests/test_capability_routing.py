@@ -235,3 +235,218 @@ async def test_no_declared_verification_leaves_input_untouched():
     adapter, engine = _adapter(build_default_router(), {"language": "python"})
     await adapter.execute_loop("coding", _loop(), _loop())
     assert "verification_commands" not in engine.calls[0].input_data
+
+
+# ── Phase 20-E Gate 1: Migration Specification Forwarding ──────────────────
+
+def test_migration_spec_forwards_all_supported_parameters():
+    from autoforge_power_engines.migration.spec import (
+        ApprovalPolicy,
+        CustomerMigrationSpecification,
+        MigrationType,
+        RiskTolerance,
+        VerificationPolicy,
+    )
+
+    config = {
+        "capability": "code_migration",
+        "project_name": "Apex Portfolio",
+        "migration_id": "mig-apex-2026",
+        "source_path": "/tmp/apex_src",
+        "source_archive": "/tmp/apex.tar.gz",
+        "source_languages": ["python"],
+        "target_language": "python",
+        "target_framework": "standard",
+        "migration_type": "architectural_modernization",
+        "migration_objective": "Modularize portfolio engine with Python 3.12 typing",
+        "compatibility_target": "strict_behavioral_equivalence",
+        "build_requirements": {
+            "python_version": "3.12",
+            "tool": "setuptools",
+            "nested": {"offline": True, "flags": ["--no-index"]},
+        },
+        "test_requirements": {
+            "framework": "pytest",
+            "min_coverage": 90,
+            "vectors": ["var_95", "rebalance"],
+        },
+        "coding_standards": ["pep8", "type_hints", "dataclasses"],
+        "architecture_constraints": ["in_process_modular", "no_unsolicited_web"],
+        "excluded_paths": [".git", "__pycache__", "legacy_unused"],
+        "included_paths": ["src/", "tests/"],
+        "risk_tolerance": "low",
+        "approval_policy": "strict_manual",
+        "verification_policy": "full_behavior_equivalence",
+        "deployment_requirements": {"entrypoint": "python -m src.cli", "port": 8090},
+        "max_repair_iterations": 5,
+        "timeout_seconds": 900,
+        "require_human_approval": True,
+        "explicit_exclusions": ["deprecated_v1_adapter"],
+    }
+
+    spec = CommercialCapabilityRouter._build_migration_spec(
+        "proj-apex", "Modernize portfolio engine", config
+    )
+    assert isinstance(spec, CustomerMigrationSpecification)
+    assert spec.project_name == "Apex Portfolio"
+    assert spec.migration_id == "mig-apex-2026"
+    assert spec.source_path == "/tmp/apex_src"
+    assert spec.source_archive == "/tmp/apex.tar.gz"
+    assert spec.source_languages == ["python"]
+    assert spec.target_language == "python"
+    assert spec.target_framework == "standard"
+    assert spec.migration_type == MigrationType.ARCHITECTURAL_MODERNIZATION
+    assert spec.migration_objective == "Modularize portfolio engine with Python 3.12 typing"
+    assert spec.compatibility_target == "strict_behavioral_equivalence"
+    assert spec.build_requirements == config["build_requirements"]
+    assert spec.build_requirements["nested"]["flags"] == ["--no-index"]
+    assert spec.test_requirements == config["test_requirements"]
+    assert spec.coding_standards == ["pep8", "type_hints", "dataclasses"]
+    assert spec.architecture_constraints == ["in_process_modular", "no_unsolicited_web"]
+    assert spec.excluded_paths == [".git", "__pycache__", "legacy_unused"]
+    assert spec.included_paths == ["src/", "tests/"]
+    assert spec.risk_tolerance == RiskTolerance.LOW
+    assert spec.approval_policy == ApprovalPolicy.STRICT_MANUAL
+    assert spec.verification_policy == VerificationPolicy.FULL_BEHAVIOR_EQUIVALENCE
+    assert spec.deployment_requirements == {"entrypoint": "python -m src.cli", "port": 8090}
+    assert spec.max_repair_iterations == 5
+    assert spec.timeout_seconds == 900
+    assert spec.require_human_approval is True
+    assert spec.explicit_exclusions == ["deprecated_v1_adapter"]
+
+    # Nested dict mutation in caller must not mutate spec
+    config["build_requirements"]["nested"]["offline"] = False
+    assert spec.build_requirements["nested"]["offline"] is True
+
+
+def test_migration_spec_nested_migration_config_block_and_defaults():
+    from autoforge_power_engines.migration.spec import (
+        ApprovalPolicy,
+        MigrationType,
+        RiskTolerance,
+        VerificationPolicy,
+    )
+
+    config = {
+        "capability": "code_migration",
+        "source_root": "/tmp/veloce_js",
+        "migration_config": {
+            "target_language": "typescript",
+            "coding_standards": ["strict_ts", "no_any"],
+        },
+    }
+    spec = CommercialCapabilityRouter._build_migration_spec(
+        "veloce", "Migrate JS to TS", config
+    )
+    assert spec.source_path == "/tmp/veloce_js"
+    assert spec.target_language == "typescript"
+    assert spec.coding_standards == ["strict_ts", "no_any"]
+    # Documented defaults
+    assert spec.migration_id == "mig-veloce"
+    assert spec.migration_type == MigrationType.LANGUAGE_MIGRATION
+    assert spec.compatibility_target == "strict_behavioral_equivalence"
+    assert spec.risk_tolerance == RiskTolerance.MEDIUM
+    assert spec.approval_policy == ApprovalPolicy.APPROVE_HIGH_RISK
+    assert spec.verification_policy == VerificationPolicy.FULL_BEHAVIOR_EQUIVALENCE
+    assert spec.max_repair_iterations == 3
+    assert spec.timeout_seconds == 600
+    assert ".git" in spec.excluded_paths
+
+
+@pytest.mark.parametrize(
+    "bad_field",
+    [
+        {"source_languages": "python"},
+        {"target_language": 123},
+        {"build_requirements": "maven"},
+        {"test_requirements": ["pytest"]},
+        {"deployment_requirements": "docker"},
+        {"coding_standards": "pep8"},
+        {"architecture_constraints": "modular"},
+        {"excluded_paths": ".git"},
+        {"included_paths": "src"},
+        {"max_repair_iterations": True},
+        {"max_repair_iterations": "3"},
+        {"max_repair_iterations": 0},
+        {"max_repair_iterations": 11},
+        {"timeout_seconds": 10},
+        {"migration_type": "invalid_category"},
+        {"risk_tolerance": "extreme"},
+        {"approval_policy": "auto_yolo"},
+        {"verification_policy": "trust_me"},
+    ],
+)
+def test_migration_spec_rejects_invalid_types_and_enums(bad_field):
+    config = {"capability": "code_migration", "source_root": "/tmp/src", **bad_field}
+    with pytest.raises(ValueError):
+        CommercialCapabilityRouter._build_migration_spec("proj", "Migrate", config)
+
+
+def test_migration_spec_handles_unknown_parameters_explicitly():
+    # 1. Unknown key inside migration_config fails closed
+    with pytest.raises(ValueError, match="Unknown migration specification parameter"):
+        CommercialCapabilityRouter._build_migration_spec(
+            "proj",
+            "Migrate",
+            {"migration_config": {"nonexistent_flag": True}},
+        )
+
+    # 2. Unknown top-level key with strict_migration_spec=True fails closed
+    with pytest.raises(ValueError, match="Unsupported migration parameter"):
+        CommercialCapabilityRouter._build_migration_spec(
+            "proj",
+            "Migrate",
+            {"strict_migration_spec": True, "bogus_option": 42},
+        )
+
+    # 3. Unknown top-level key without strict mode is explicitly preserved (never silently dropped)
+    spec = CommercialCapabilityRouter._build_migration_spec(
+        "proj",
+        "Migrate",
+        {"bogus_option": 42},
+    )
+    assert spec.custom_parameters["unknown_migration_parameters"] == {"bogus_option": 42}
+
+
+async def test_migration_router_invoke_delivers_full_spec_to_engine():
+    captured_specs = []
+
+    class _CapturingMigrationEngine:
+        async def execute_lifecycle(self, spec, auto_approve_safe_risks=True):
+            captured_specs.append(spec)
+            from autoforge_power_engines.base import PowerEngineResult
+            return PowerEngineResult(
+                engine_name="CodeMigrationPowerEngine",
+                execution_id="exec-cap",
+                project_name=spec.project_name,
+                success=True,
+                delivery_dir="/tmp/aerogrid_delivery",
+                stages_executed=["INTAKE", "DELIVER"],
+                verification_scorecard={"passed": 1, "failed": 0},
+            )
+
+    router = CommercialCapabilityRouter()
+    router.register(CAPABILITY_MIGRATION, _CapturingMigrationEngine)
+
+    routed = await router.invoke(
+        CAPABILITY_MIGRATION,
+        project_id="aerogrid",
+        request_text="Modularize Java CDR processor",
+        project_configuration={
+            "source_root": "/tmp/aerogrid",
+            "source_languages": ["java"],
+            "target_language": "java",
+            "migration_type": "refactoring",
+            "build_requirements": {"jdk": "27", "build_tool": "maven"},
+            "max_repair_iterations": 4,
+            "risk_tolerance": "low",
+        },
+    )
+    assert routed.success is True
+    assert len(captured_specs) == 1
+    spec = captured_specs[0]
+    assert spec.source_languages == ["java"]
+    assert spec.target_language == "java"
+    assert spec.build_requirements == {"jdk": "27", "build_tool": "maven"}
+    assert spec.max_repair_iterations == 4
+    assert spec.risk_tolerance.value == "low"

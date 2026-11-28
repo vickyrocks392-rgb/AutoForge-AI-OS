@@ -46,6 +46,7 @@ to the same awaitable shape, via a thread so the event loop is never blocked.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from typing import Any, Callable, Dict, List, Optional
 
@@ -398,9 +399,14 @@ class CommercialCapabilityRouter:
         Values come from the requester-declared configuration; nothing is
         invented and the request text is never rewritten.
         """
-        builder = CommercialCapabilityRouter._SPEC_BUILDERS.get(
-            capability, CommercialCapabilityRouter._build_base_spec
-        )
+        builder = CommercialCapabilityRouter._SPEC_BUILDERS.get(capability)
+        if builder is None:
+            if capability == CAPABILITY_AUTOMATION:
+                builder = CommercialCapabilityRouter._build_automation_spec
+            elif capability == CAPABILITY_MIGRATION:
+                builder = CommercialCapabilityRouter._build_migration_spec
+            else:
+                builder = CommercialCapabilityRouter._build_base_spec
         return builder(project_id, request_text, project_configuration)
 
     @staticmethod
@@ -466,31 +472,171 @@ class CommercialCapabilityRouter:
 
         return CustomerAutomationSpecification(**auto_kwargs)
 
+    _MIGRATION_PLATFORM_KEYS = frozenset({
+        "capability", "project_id", "project_name", "project_description",
+        "request_text", "assistant_behavior", "desired_assistant_behavior",
+        "output_root", "model_preference", "require_ui", "require_api",
+        "require_auth", "knowledge_sources", "held_out_dataset",
+        "custom_parameters", "archetype", "language", "framework",
+        "legacy_source_root", "source_root", "migration_source_path",
+        "migration_source_archive", "migration_config", "migration_parameters",
+        "verification_command", "verification_commands", "ai_adapter",
+        "model_router", "strict_migration_spec",
+    })
+
     @staticmethod
     def _build_migration_spec(
         project_id: str, request_text: str, config: Dict[str, Any]
     ) -> Any:
-        """``CustomerMigrationSpecification`` — needs real source + target."""
-        from autoforge_power_engines.migration.spec import CustomerMigrationSpecification
-        kwargs = _base_spec_kwargs(project_id, request_text, config)
-        return CustomerMigrationSpecification(
-            **kwargs,
-            migration_id=str(config.get("migration_id") or f"mig-{project_id}"),
-            source_path=(
-                config.get("migration_source_path")
-                or config.get("legacy_source_root")
-                or config.get("source_root")
-            ),
-            source_languages=list(
-                config.get("source_languages") or ["python"]
-            ),
-            target_language=str(config.get("target_language") or "python"),
-            migration_objective=str(
-                config.get("migration_objective")
-                or request_text
-                or "Modernize the customer codebase",
-            ),
+        """Build typed ``CustomerMigrationSpecification`` with full parameter fidelity."""
+        from autoforge_power_engines.migration.spec import (
+            ApprovalPolicy,
+            CustomerMigrationSpecification,
+            MigrationType,
+            RiskTolerance,
+            VerificationPolicy,
         )
+
+        def _req_str(val: Any, name: str) -> str:
+            if not isinstance(val, str):
+                raise ValueError(f"Expected string for '{name}', got {type(val).__name__}")
+            return val
+
+        def _req_str_list(val: Any, name: str) -> List[str]:
+            if not isinstance(val, (list, tuple)) or not all(isinstance(x, str) for x in val):
+                raise ValueError(f"Expected list of strings for '{name}', got {type(val).__name__}")
+            return list(val)
+
+        def _req_dict(val: Any, name: str) -> Dict[str, Any]:
+            if not isinstance(val, dict):
+                raise ValueError(f"Expected dict for '{name}', got {type(val).__name__}")
+            return copy.deepcopy(val)
+
+        def _req_int(val: Any, name: str) -> int:
+            if isinstance(val, bool) or not isinstance(val, int):
+                raise ValueError(f"Expected integer for '{name}', got {type(val).__name__}")
+            return val
+
+        def _req_enum(val: Any, enum_cls: Any, name: str) -> Any:
+            if isinstance(val, enum_cls):
+                return val
+            if not isinstance(val, str):
+                raise ValueError(f"Expected string or {enum_cls.__name__} for '{name}', got {type(val).__name__}")
+            return enum_cls(val)
+
+        # Merge optional nested migration_config / migration_parameters block.
+        merged: Dict[str, Any] = dict(config)
+        spec_fields = set(CustomerMigrationSpecification.model_fields.keys())
+        for nested_key in ("migration_config", "migration_parameters"):
+            if nested_key in config and config[nested_key] is not None:
+                nested = _req_dict(config[nested_key], nested_key)
+                unknown_nested = set(nested.keys()) - spec_fields
+                if unknown_nested:
+                    raise ValueError(
+                        f"Unknown migration specification parameter(s) in '{nested_key}': "
+                        f"{sorted(unknown_nested)}"
+                    )
+                merged.update(nested)
+
+        # Handle unknown top-level parameters explicitly instead of silently discarding.
+        known_top = spec_fields | CommercialCapabilityRouter._MIGRATION_PLATFORM_KEYS
+        unknown_top = set(config.keys()) - known_top
+        kwargs = _base_spec_kwargs(project_id, request_text, merged)
+        if unknown_top:
+            if merged.get("strict_migration_spec") is True:
+                raise ValueError(
+                    f"Unsupported migration parameter(s): {sorted(unknown_top)}"
+                )
+            logger.warning(
+                "Unrecognized configuration keys for code_migration preserved in custom_parameters: %s",
+                sorted(unknown_top),
+            )
+            kwargs["custom_parameters"]["unknown_migration_parameters"] = {
+                k: copy.deepcopy(config[k]) for k in sorted(unknown_top)
+            }
+
+        # Forward additional optional CustomerProjectSpecification fields if provided.
+        for base_list_field in ("requirements", "acceptance_criteria", "explicit_exclusions", "unsupported_features"):
+            if base_list_field in merged and merged[base_list_field] is not None:
+                val = merged[base_list_field]
+                if not isinstance(val, (list, tuple)):
+                    raise ValueError(f"Expected list for '{base_list_field}', got {type(val).__name__}")
+                kwargs[base_list_field] = copy.deepcopy(list(val))
+        for base_dict_field in ("nonfunctional_requirements", "compliance_policies"):
+            if base_dict_field in merged and merged[base_dict_field] is not None:
+                kwargs[base_dict_field] = _req_dict(merged[base_dict_field], base_dict_field)
+        for base_passthrough in ("deployment_preference", "deployment_profile", "require_human_approval"):
+            if base_passthrough in merged and merged[base_passthrough] is not None:
+                kwargs[base_passthrough] = merged[base_passthrough]
+
+        # Resolve source_path / source_archive
+        source_path = (
+            merged.get("source_path")
+            or merged.get("migration_source_path")
+            or merged.get("legacy_source_root")
+            or merged.get("source_root")
+        )
+        if source_path is not None:
+            source_path = _req_str(source_path, "source_path")
+
+        source_archive = merged.get("source_archive") or merged.get("migration_source_archive")
+        if source_archive is not None:
+            source_archive = _req_str(source_archive, "source_archive")
+
+        # Resolve core migration parameters with strict type validation.
+        migration_id = _req_str(merged["migration_id"], "migration_id") if merged.get("migration_id") is not None else f"mig-{project_id}"
+        source_languages = (
+            _req_str_list(merged["source_languages"], "source_languages")
+            if merged.get("source_languages") is not None
+            else ([_req_str(merged["language"], "language")] if merged.get("language") is not None else ["python"])
+        )
+        target_language = (
+            _req_str(merged["target_language"], "target_language")
+            if merged.get("target_language") is not None
+            else "python"
+        )
+        migration_objective = (
+            _req_str(merged["migration_objective"], "migration_objective")
+            if merged.get("migration_objective") is not None
+            else (request_text or "Modernize the customer codebase")
+        )
+
+        mig_kwargs: Dict[str, Any] = {
+            **kwargs,
+            "migration_id": migration_id,
+            "source_path": source_path,
+            "source_archive": source_archive,
+            "source_languages": source_languages,
+            "target_language": target_language,
+            "migration_objective": migration_objective,
+        }
+
+        if merged.get("target_framework") is not None:
+            mig_kwargs["target_framework"] = _req_str(merged["target_framework"], "target_framework")
+        if merged.get("compatibility_target") is not None:
+            mig_kwargs["compatibility_target"] = _req_str(merged["compatibility_target"], "compatibility_target")
+        if merged.get("migration_type") is not None:
+            mig_kwargs["migration_type"] = _req_enum(merged["migration_type"], MigrationType, "migration_type")
+        if merged.get("risk_tolerance") is not None:
+            mig_kwargs["risk_tolerance"] = _req_enum(merged["risk_tolerance"], RiskTolerance, "risk_tolerance")
+        if merged.get("approval_policy") is not None:
+            mig_kwargs["approval_policy"] = _req_enum(merged["approval_policy"], ApprovalPolicy, "approval_policy")
+        if merged.get("verification_policy") is not None:
+            mig_kwargs["verification_policy"] = _req_enum(merged["verification_policy"], VerificationPolicy, "verification_policy")
+
+        for dict_field in ("build_requirements", "test_requirements", "deployment_requirements"):
+            if merged.get(dict_field) is not None:
+                mig_kwargs[dict_field] = _req_dict(merged[dict_field], dict_field)
+
+        for list_field in ("coding_standards", "architecture_constraints", "excluded_paths", "included_paths"):
+            if merged.get(list_field) is not None:
+                mig_kwargs[list_field] = _req_str_list(merged[list_field], list_field)
+
+        for int_field in ("max_repair_iterations", "timeout_seconds"):
+            if merged.get(int_field) is not None:
+                mig_kwargs[int_field] = _req_int(merged[int_field], int_field)
+
+        return CustomerMigrationSpecification(**mig_kwargs)
 
     # ── Legacy Modernization adaptation ─────────────────────────────────────
 
