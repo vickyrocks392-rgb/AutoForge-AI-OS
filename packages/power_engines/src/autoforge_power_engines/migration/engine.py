@@ -567,12 +567,22 @@ class CodeMigrationPowerEngine(PowerEngine):
         )
 
         telemetry.metrics.packaging_time_s = time.perf_counter() - pkg_start
+        ctx.telemetry["packaging"] = {
+            "delivery_dir": str(ctx.delivery_dir),
+            "manifest_path": pkg_result.get("manifest_path"),
+            "archive_path": pkg_result.get("archive_path"),
+            "archive_sha256": pkg_result.get("archive_sha256"),
+            "files_count": pkg_result.get("files_count", 0),
+            "proprietary_violations": pkg_result.get("proprietary_violations_count", 0),
+        }
         return {
             "status": "packaged",
             "delivery_dir": str(ctx.delivery_dir),
             "manifest_entries": len(manifest.entries),
             "completeness_pass": manifest.is_complete,
             "proprietary_violations": pkg_result.get("proprietary_violations_count", 0),
+            "archive_path": pkg_result.get("archive_path"),
+            "archive_sha256": pkg_result.get("archive_sha256"),
         }
 
     # ── Stage 11: DELIVER ─────────────────────────────────────────────────────

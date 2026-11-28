@@ -107,50 +107,41 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
             pyproject = self.delivery_dir / "pyproject.toml"
             if not pyproject.exists():
                 pyproject.write_text(self._generate_pyproject_toml(spec), encoding="utf-8")
+        elif target_lang in ("typescript", "ts"):
+            tsconfig = self.delivery_dir / "tsconfig.json"
+            if not tsconfig.exists():
+                tsconfig.write_text(self._generate_tsconfig_json(), encoding="utf-8")
+            pkg_json = self.delivery_dir / "package.json"
+            if not pkg_json.exists():
+                pkg_json.write_text(self._generate_package_json(spec), encoding="utf-8")
 
-        # 4. Write health check endpoint file
-        app_file = self.delivery_dir / "src" / "app.py" if target_lang == "python" else self.delivery_dir / "src" / "main" / "java" / "com" / "autoforge" / "migrated" / "Application.java"
-        app_file.parent.mkdir(parents=True, exist_ok=True)
-        if not app_file.exists():
-            if target_lang == "python":
+        # 4. Write minimal fallback entrypoint ONLY if no target source files exist
+        if target_lang == "python":
+            has_py = any((self.delivery_dir / "src").rglob("*.py"))
+            if not has_py:
+                app_file = self.delivery_dir / "src" / "app.py"
+                app_file.parent.mkdir(parents=True, exist_ok=True)
                 app_file.write_text(
-                    '"""Migrated application entrypoint and healthcheck."""\n'
-                    'from http.server import HTTPServer, BaseHTTPRequestHandler\n'
-                    'import json\n\n'
-                    'class HealthHandler(BaseHTTPRequestHandler):\n'
-                    '    def do_GET(self):\n'
-                    '        if self.path == "/health":\n'
-                    '            self.send_response(200)\n'
-                    '            self.send_header("Content-Type", "application/json")\n'
-                    '            self.end_headers()\n'
-                    '            self.wfile.write(json.dumps({"status": "healthy", "service": "migrated_app"}).encode("utf-8"))\n'
-                    '        else:\n'
-                    '            self.send_response(404)\n'
-                    '            self.end_headers()\n\n'
+                    '"""Migrated application entrypoint."""\n'
+                    'def main() -> int:\n'
+                    '    return 0\n\n'
                     'if __name__ == "__main__":\n'
-                    '    server = HTTPServer(("0.0.0.0", 8080), HealthHandler)\n'
-                    '    server.serve_forever()\n',
-                    encoding="utf-8"
+                    '    raise SystemExit(main())\n',
+                    encoding="utf-8",
                 )
-            else:
+        elif target_lang == "java":
+            has_java = any((self.delivery_dir / "src").rglob("*.java"))
+            if not has_java:
+                app_file = self.delivery_dir / "src" / "main" / "java" / "com" / "migrated" / "Application.java"
+                app_file.parent.mkdir(parents=True, exist_ok=True)
                 app_file.write_text(
-                    "package com.autoforge.migrated;\n\n"
-                    "import org.springframework.boot.SpringApplication;\n"
-                    "import org.springframework.boot.autoconfigure.SpringBootApplication;\n"
-                    "import org.springframework.web.bind.annotation.GetMapping;\n"
-                    "import org.springframework.web.bind.annotation.RestController;\n\n"
-                    "@SpringBootApplication\n"
-                    "@RestController\n"
+                    "package com.migrated;\n\n"
                     "public class Application {\n"
                     "    public static void main(String[] args) {\n"
-                    "        SpringApplication.run(Application.class, args);\n"
-                    "    }\n\n"
-                    "    @GetMapping(\"/health\")\n"
-                    "    public String health() {\n"
-                    "        return \"{\\\"status\\\":\\\"healthy\\\"}\";\n"
+                    "        System.out.println(\"Migrated application ready.\");\n"
                     "    }\n"
                     "}\n",
-                    encoding="utf-8"
+                    encoding="utf-8",
                 )
 
         # 5. Write reports
@@ -212,9 +203,28 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
         )
         (self.delivery_dir / "reports" / "DELIVERY_REPORT.md").write_text(delivery_report, encoding="utf-8")
 
-        # 8. Sanitize boundary and create final checksum manifest
+        # 8. Sanitize boundary, write cryptographic manifest, and build reproducible tarball
         violations = self.delivery_builder.sanitize_proprietary_boundary()
-        manifest_record = self.delivery_builder.create_manifest()
+        manifest_record = self.delivery_builder.create_manifest(
+            project_id=spec.sanitized_migration_id(),
+            execution_id=f"exec-{spec.sanitized_migration_id()}",
+        )
+        artifacts_dir = self.delivery_dir / "artifacts"
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        manifest_path = artifacts_dir / "manifest.json"
+        manifest_path.write_text(manifest_record.model_dump_json(indent=2), encoding="utf-8")
+
+        # Create reproducible archive outside delivery_dir first, then place in dist/
+        safe_proj = spec.project_name.replace(" ", "_").lower()
+        staging_archive = self.delivery_dir.parent / f"{safe_proj}.tar.gz"
+        archive_path, archive_sha256 = self.delivery_builder.create_archive(
+            archive_path=staging_archive,
+            reproducible=True,
+        )
+        dist_dir = self.delivery_dir / "dist"
+        dist_dir.mkdir(parents=True, exist_ok=True)
+        final_archive_path = dist_dir / f"{safe_proj}.tar.gz"
+        shutil.move(str(archive_path), str(final_archive_path))
 
         return {
             "status": "packaged",
@@ -222,6 +232,9 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
             "files_count": len(manifest_record.files_created),
             "proprietary_violations_count": len(violations),
             "primary_port": dep_spec.get_primary_port(),
+            "manifest_path": str(manifest_path),
+            "archive_path": str(final_archive_path),
+            "archive_sha256": archive_sha256,
         }
 
     def _generate_pom_xml(self, spec: CustomerMigrationSpecification) -> str:
@@ -240,6 +253,41 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
             '    </properties>\n'
             '</project>\n'
         )
+
+    def _generate_tsconfig_json(self) -> str:
+        return json.dumps(
+            {
+                "compilerOptions": {
+                    "target": "ES2022",
+                    "module": "NodeNext",
+                    "moduleResolution": "NodeNext",
+                    "strict": True,
+                    "noImplicitAny": True,
+                    "strictNullChecks": True,
+                    "esModuleInterop": True,
+                    "skipLibCheck": True,
+                    "outDir": "./dist",
+                },
+                "include": ["src/**/*"],
+            },
+            indent=2,
+        ) + "\n"
+
+    def _generate_package_json(self, spec: CustomerMigrationSpecification) -> str:
+        return json.dumps(
+            {
+                "name": spec.sanitized_migration_id(),
+                "version": "1.0.0",
+                "type": "module",
+                "description": spec.project_description,
+                "scripts": {
+                    "build": "tsc",
+                    "typecheck": "tsc --noEmit",
+                    "test": "node --test tests/",
+                },
+            },
+            indent=2,
+        ) + "\n"
 
     def _generate_pyproject_toml(self, spec: CustomerMigrationSpecification) -> str:
         return (
@@ -273,7 +321,7 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
         throughput = f"{metrics.migration_nloc_per_hour:.1f} NLOC/hour" if metrics and metrics.migration_nloc_per_hour > 0 else "N/A"
 
         return (
-            f"# AutoForge Migration Report: {spec.project_name}\n\n"
+            f"# Migration Report: {spec.project_name}\n\n"
             f"**Migration ID**: `{spec.migration_id}`\n"
             f"**Migration Type**: `{spec.migration_type.value}`\n"
             f"**Target Language**: `{spec.target_language}`\n"
@@ -301,7 +349,7 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
         overall = "PASS" if failed == 0 and passed > 0 else ("INCONCLUSIVE" if failed == 0 else "FAIL")
 
         return (
-            f"# AutoForge Verification Report: {spec.project_name}\n\n"
+            f"# Verification Report: {spec.project_name}\n\n"
             f"**Overall Verdict**: `{overall}`\n"
             f"**Verification Policy**: `{spec.verification_policy.value}`\n\n"
             f"## Check Breakdown\n"
