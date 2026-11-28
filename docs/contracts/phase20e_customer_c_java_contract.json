@@ -1,0 +1,33 @@
+{
+  "contract_id": "PHASE-20E-CUST-C-JAVA",
+  "customer": "AeroGrid Telecom Services",
+  "project_name": "aerogrid_cdr_gateway",
+  "migration_id": "mig-aerogrid-gateway-2026",
+  "capability": "code_migration",
+  "source_language": "java",
+  "target_language": "java",
+  "target_framework": "java_in_process_modular",
+  "migration_type": "refactoring",
+  "compatibility_target": "OpenJDK 27",
+  "architecture_constraints": [
+    "In-process modular Java with constructor dependency injection",
+    "NO unsolicited Spring Boot",
+    "NO unsolicited microservices",
+    "Preserve processBatch and BigDecimal 4-decimal tariff precision"
+  ],
+  "equivalence_policies": {
+    "account_id": "exact_identifier",
+    "call_id": "exact_identifier",
+    "duration_seconds": "exact_identifier",
+    "tariff_charge": "exact_monetary",
+    "plan_code": "exact_status",
+    "zone_code": "exact_status"
+  },
+  "workflows": [
+    "wf1_domestic_voice_rating",
+    "wf2_international_roaming_rating",
+    "wf3_data_session_rating",
+    "wf4_batch_ledger_update",
+    "wf5_openjdk27_compile_and_golden_master_parity"
+  ]
+}

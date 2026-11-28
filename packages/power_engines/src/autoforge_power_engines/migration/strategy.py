@@ -379,6 +379,12 @@ class PythonModernizationStrategy(MigrationStrategy):
                     system="You are a senior Python 3.12 refactoring engineer. Output only valid Python code.",
                 )
                 candidate = _strip_markdown_fences(raw)
+                # Normalize relative ESM imports for NodeNext (append .js if missing)
+                candidate = re.sub(
+                    r"(from\s+['\"])(\./[^'\".]+)(['\"])",
+                    r"\1\2.js\3",
+                    candidate,
+                )
                 lowered = candidate.lower()
                 if (
                     candidate
@@ -522,6 +528,12 @@ class JavaScriptToTypeScriptStrategy(MigrationStrategy):
                     system="You are a senior TypeScript compiler engineer. Output only strict TypeScript code.",
                 )
                 candidate = _strip_markdown_fences(raw)
+                # Normalize relative ESM imports for NodeNext (append .js if missing)
+                candidate = re.sub(
+                    r"(from\s+['\"])(\./[^'\".]+)(['\"])",
+                    r"\1\2.js\3",
+                    candidate,
+                )
                 lowered = candidate.lower()
                 if (
                     candidate
@@ -629,6 +641,12 @@ class JavaModernizationStrategy(MigrationStrategy):
                     system="You are a senior Java 27 architect. Output only valid, compilable Java code.",
                 )
                 candidate = _strip_markdown_fences(raw)
+                # Normalize relative ESM imports for NodeNext (append .js if missing)
+                candidate = re.sub(
+                    r"(from\s+['\"])(\./[^'\".]+)(['\"])",
+                    r"\1\2.js\3",
+                    candidate,
+                )
                 lowered = candidate.lower()
                 if (
                     candidate

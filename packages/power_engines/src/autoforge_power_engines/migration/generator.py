@@ -188,7 +188,7 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
         delivery_report = doc_builder.generate_delivery_report(
             spec=dep_spec,
             execution_id=f"exec-{spec.sanitized_migration_id()}",
-            delivery_dir=str(self.delivery_dir),
+            delivery_dir=".",
             stages_executed=["INTAKE", "UNDERSTAND_ANALYZE", "PLAN", "EXECUTE", "OBSERVE", "VERIFY", "DIAGNOSE", "REPAIR", "RE_VERIFY", "PACKAGE", "DELIVER"],
             repair_cycles=0,
             workload_scorecard_rows=[
@@ -209,6 +209,7 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
             project_id=spec.sanitized_migration_id(),
             execution_id=f"exec-{spec.sanitized_migration_id()}",
         )
+        manifest_record.delivery_dir = "."
         artifacts_dir = self.delivery_dir / "artifacts"
         artifacts_dir.mkdir(parents=True, exist_ok=True)
         manifest_path = artifacts_dir / "manifest.json"
@@ -303,6 +304,7 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
             'dependencies = []\n\n'
             '[tool.pytest.ini_options]\n'
             'testpaths = ["tests"]\n'
+            'pythonpath = ["src"]\n'
         )
 
     def _generate_migration_report(

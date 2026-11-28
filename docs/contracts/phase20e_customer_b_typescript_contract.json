@@ -1,0 +1,32 @@
+{
+  "contract_id": "PHASE-20E-CUST-B-TYPESCRIPT",
+  "customer": "Veloce Cloud SaaS",
+  "project_name": "veloce_billing_migration",
+  "migration_id": "mig-veloce-billing-2026",
+  "capability": "code_migration",
+  "source_language": "javascript",
+  "target_language": "typescript",
+  "target_framework": "typescript_strict_esm",
+  "migration_type": "language_migration",
+  "compatibility_target": "TypeScript 5.8 / NodeNext",
+  "architecture_constraints": [
+    "Strict tsconfig.json (strict: true, noImplicitAny: true)",
+    "ES module import/export syntax",
+    "Zero avoidable any",
+    "Preserve calculateInvoice and billing service contracts"
+  ],
+  "equivalence_policies": {
+    "subtotal": "exact_monetary",
+    "tax_amount": "exact_monetary",
+    "grand_total": "exact_monetary",
+    "line_items": "exact_schema",
+    "tax_breakdown": "exact_schema"
+  },
+  "workflows": [
+    "wf1_multi_jurisdiction_invoice",
+    "wf2_enterprise_volume_discount",
+    "wf3_exact_currency_parity",
+    "wf4_tax_breakdown_schema_parity",
+    "wf5_tsc_noemit_and_node_clean_room"
+  ]
+}
