@@ -1,0 +1,637 @@
+{
+  "campaign_timestamp": "20261128_091236",
+  "mlx_endpoint": "http://127.0.0.1:19801/v1",
+  "mlx_model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+  "mlx_health": {
+    "object": "list",
+    "data": [
+      {
+        "id": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        "object": "model",
+        "created": 1795857156
+      },
+      {
+        "id": "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+        "object": "model",
+        "created": 1795857156
+      },
+      {
+        "id": "mlx-community/Qwen3.5-4B-MLX-4bit",
+        "object": "model",
+        "created": 1795857156
+      },
+      {
+        "id": "mlx-community/DeepSeek-Coder-V2-Lite-Instruct-4bit-mlx",
+        "object": "model",
+        "created": 1795857156
+      },
+      {
+        "id": "mlx-community/Qwen3.5-9B-MLX-4bit",
+        "object": "model",
+        "created": 1795857156
+      },
+      {
+        "id": "/Users/kalachanddash/.autoforge-lab/step13_7/models/qwen3_coder_30b_dwq_v2",
+        "object": "model",
+        "created": 1795857156
+      }
+    ]
+  },
+  "toolchains": {
+    "python": {
+      "path": "/Users/kalachanddash/Developer/AutoForge-AI-OS/.venv/bin/python",
+      "version": "Python 3.12.14"
+    },
+    "typescript": {
+      "path": "/opt/homebrew/bin/tsc",
+      "version": "Version 5.8.3"
+    },
+    "java": {
+      "path": "/opt/homebrew/opt/openjdk/bin/javac",
+      "version": "javac 27"
+    }
+  },
+  "contract_hashes": {
+    "A": "233e321d840b4245448fb69ab72d1151680b1e0e6738add3a690228b8da1a92b",
+    "B": "e9ba37c47b4bdb343a7478f9305916f268fe41187aab0525ee6add5b3cd72cb3",
+    "C": "6e363951b43141632252c81ba78c44dff7f267c785b59cb1286c8a6f8dcf5dbe"
+  },
+  "pre_execution_input_hashes": {
+    "A": {
+      "portfolio_engine.py": "3b1b7b9fb5fee4b90c4453a3d5ef17fd6f36f395c6fa18416a965de027142e3f",
+      "tests/test_portfolio_baseline.py": "316824f4bef891e494270234414f2e710268342e8a9d1dcee423d43931baba07"
+    },
+    "B": {
+      "invoice_calculator.js": "42690cf712ecb52cbc015fd44cb6eae536a7a4663ad243ffead7c16e534a5ed2",
+      "tax_engine.js": "6aeb013de9af4b9c6b379cfb4eeb2d18054048e94c4922526fdfe99fbad4d5c1",
+      "tests/billing.test.js": "44abe70d317bcc7b383b6809eb83e488b9776e50ee83a9aec17b5afad2567c18"
+    },
+    "C": {
+      "CallDetailRecordProcessor.java": "411b18db3918b66fd5f6905498f8717a25092252cf863c8454f139acf6b4f247"
+    }
+  },
+  "customers": {
+    "A": {
+      "status": "COMPLETED",
+      "execution_id": "exec-int-de61f282",
+      "elapsed_s": 86.11,
+      "canonical_pipeline_trace": [
+        {
+          "stage_id": "understanding",
+          "stage_name": "Understanding",
+          "order": 1,
+          "status": "COMPLETED",
+          "reason": "Intent verified & execution path scoped",
+          "worker_type": "RequirementsAnalyst",
+          "worker_id": "worker_analyst_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "planning",
+          "stage_name": "Planning",
+          "order": 2,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Architectural decomposition & DAG generation",
+          "worker_type": "SoftwareArchitect",
+          "worker_id": "worker_architect_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "research",
+          "stage_name": "Research",
+          "order": 3,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Domain knowledge & technical grounding",
+          "worker_type": "ResearchEngineer",
+          "worker_id": "worker_research_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "design",
+          "stage_name": "Design",
+          "order": 4,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Schema specification & component contracts",
+          "worker_type": "DesignEngineer",
+          "worker_id": "worker_design_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "implementation",
+          "stage_name": "Implementation",
+          "order": 5,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Code synthesis, components & interfaces",
+          "worker_type": "BackendEngineer",
+          "worker_id": "worker_backend_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "testing",
+          "stage_name": "Testing",
+          "order": 6,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Unit tests, contract verification & regressions",
+          "worker_type": "QAEngineer",
+          "worker_id": "worker_qa_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "complete",
+          "stage_name": "Complete",
+          "order": 7,
+          "status": "COMPLETED",
+          "reason": "Packaging & delivery ready",
+          "worker_type": null,
+          "worker_id": null,
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        }
+      ],
+      "output_preview": {
+        "project_id": "8c280e61-4946-479e-b91c-c04d15206353",
+        "status": "COMPLETED",
+        "artifacts_count": 1,
+        "summary": "Canonical execution completed successfully for Modernize legacy Python portfolio risk engine to P."
+      },
+      "inference_telemetry": {
+        "execution_id": "pe-exec-6a057ff9",
+        "endpoint": "http://127.0.0.1:19801/v1",
+        "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        "model_calls": 2,
+        "prompt_tokens": 1145,
+        "completion_tokens": 976,
+        "model_time_s": 17.3019,
+        "llm_tokens_per_sec": 122.59,
+        "events": [
+          {
+            "execution_id": "pe-exec-6a057ff9",
+            "migration_id": "mig-apex-analytics-2026",
+            "stage": "EXECUTE",
+            "invocation_id": "mlx-9cb8db0a51b0",
+            "request_timestamp": "2026-11-28T09:13:31.863434+00:00",
+            "unit_id": "unit-f495eac8",
+            "purpose": "transform",
+            "endpoint": "http://127.0.0.1:19801/v1/chat/completions",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "prompt_tokens": 854,
+            "completion_tokens": 770,
+            "total_tokens": 1624,
+            "duration_s": 13.6236,
+            "outcome": "SUCCESS",
+            "response_sha256": "34cecf69e68d0b231de753182e4b7cb93465ecc7410c1abcb96008509cbe2f96",
+            "target_artifact": "src/portfolio_engine.py",
+            "invocation_mode": "actual_mlx_inference"
+          },
+          {
+            "execution_id": "pe-exec-6a057ff9",
+            "migration_id": "mig-apex-analytics-2026",
+            "stage": "EXECUTE",
+            "invocation_id": "mlx-023ce3aa4430",
+            "request_timestamp": "2026-11-28T09:13:45.488917+00:00",
+            "unit_id": "unit-f505dda9",
+            "purpose": "transform",
+            "endpoint": "http://127.0.0.1:19801/v1/chat/completions",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "prompt_tokens": 291,
+            "completion_tokens": 206,
+            "total_tokens": 497,
+            "duration_s": 3.6783,
+            "outcome": "SUCCESS",
+            "response_sha256": "6dd3ea26c8def71e535525e05a508e46d591f5df32ae5b69e39af67054f1493c",
+            "target_artifact": "tests/test_portfolio_baseline.py",
+            "invocation_mode": "actual_mlx_inference"
+          }
+        ]
+      },
+      "packaging": {
+        "archive_path": "/Users/kalachanddash/Developer/AutoForge-AI-OS/benchmarks/workspace/phase20e_campaign_20261128_091236/outputs/customer_a/apex_portfolio_modernizer/delivery-9c182e37/dist/apex_portfolio_modernizer.tar.gz",
+        "archive_sha256": "5b0e23474a145f7111cbf24968e2e99b5b6070f695ee4f3f2065d948874d4740",
+        "manifest_path": "/Users/kalachanddash/Developer/AutoForge-AI-OS/benchmarks/workspace/phase20e_campaign_20261128_091236/outputs/customer_a/apex_portfolio_modernizer/delivery-9c182e37/artifacts/manifest.json",
+        "verified_files_count": 22,
+        "checksum_mismatches": [],
+        "proprietary_leaks": [],
+        "clean_room_dir": "/var/folders/fv/8c67x0990dq8cb6c57ph4kmh0000gn/T/clean_room_20e_a_20261128_091236"
+      },
+      "clean_room_pytest_rc": 0,
+      "cli_entrypoint_verified": "python -m src.cli",
+      "equivalence_passed": true,
+      "equivalence_error": null,
+      "no_unsolicited_frameworks": true,
+      "acceptance_passed": true
+    },
+    "B": {
+      "status": "COMPLETED",
+      "execution_id": "exec-int-c3dd476d",
+      "elapsed_s": 102.23,
+      "canonical_pipeline_trace": [
+        {
+          "stage_id": "understanding",
+          "stage_name": "Understanding",
+          "order": 1,
+          "status": "COMPLETED",
+          "reason": "Intent verified & execution path scoped",
+          "worker_type": "RequirementsAnalyst",
+          "worker_id": "worker_analyst_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "planning",
+          "stage_name": "Planning",
+          "order": 2,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Architectural decomposition & DAG generation",
+          "worker_type": "SoftwareArchitect",
+          "worker_id": "worker_architect_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "research",
+          "stage_name": "Research",
+          "order": 3,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Domain knowledge & technical grounding",
+          "worker_type": "ResearchEngineer",
+          "worker_id": "worker_research_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "design",
+          "stage_name": "Design",
+          "order": 4,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Schema specification & component contracts",
+          "worker_type": "DesignEngineer",
+          "worker_id": "worker_design_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "implementation",
+          "stage_name": "Implementation",
+          "order": 5,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Code synthesis, components & interfaces",
+          "worker_type": "BackendEngineer",
+          "worker_id": "worker_backend_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "testing",
+          "stage_name": "Testing",
+          "order": 6,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Unit tests, contract verification & regressions",
+          "worker_type": "QAEngineer",
+          "worker_id": "worker_qa_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "complete",
+          "stage_name": "Complete",
+          "order": 7,
+          "status": "COMPLETED",
+          "reason": "Packaging & delivery ready",
+          "worker_type": null,
+          "worker_id": null,
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        }
+      ],
+      "output_preview": {
+        "project_id": "f681c1ce-12b3-443c-9b22-f9e7927e9572",
+        "status": "COMPLETED",
+        "artifacts_count": 1,
+        "summary": "Canonical execution completed successfully for Migrate CommonJS JavaScript billing engine to stri."
+      },
+      "inference_telemetry": {
+        "execution_id": "pe-exec-22aea097",
+        "endpoint": "http://127.0.0.1:19801/v1",
+        "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        "model_calls": 5,
+        "prompt_tokens": 1388,
+        "completion_tokens": 1133,
+        "model_time_s": 19.74,
+        "llm_tokens_per_sec": 127.71,
+        "events": [
+          {
+            "execution_id": "pe-exec-22aea097",
+            "migration_id": "mig-veloce-billing-2026",
+            "stage": "EXECUTE",
+            "invocation_id": "mlx-ca73d35cfeaa",
+            "request_timestamp": "2026-11-28T09:15:09.863400+00:00",
+            "unit_id": "unit-c6b05f4f",
+            "purpose": "transform",
+            "endpoint": "http://127.0.0.1:19801/v1/chat/completions",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "prompt_tokens": 440,
+            "completion_tokens": 463,
+            "total_tokens": 903,
+            "duration_s": 7.9227,
+            "outcome": "SUCCESS",
+            "response_sha256": "408d716f9e6bd8ea13d2df58725fdd08e5678c6aaec8726b91deea74d97be3a4",
+            "target_artifact": "src/invoice_calculator.ts",
+            "invocation_mode": "actual_mlx_inference"
+          },
+          {
+            "execution_id": "pe-exec-22aea097",
+            "migration_id": "mig-veloce-billing-2026",
+            "stage": "EXECUTE",
+            "invocation_id": "mlx-c8395d35e2ed",
+            "request_timestamp": "2026-11-28T09:15:17.786760+00:00",
+            "unit_id": "unit-4ac1bcc3",
+            "purpose": "transform",
+            "endpoint": "http://127.0.0.1:19801/v1/chat/completions",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "prompt_tokens": 235,
+            "completion_tokens": 173,
+            "total_tokens": 408,
+            "duration_s": 2.989,
+            "outcome": "SUCCESS",
+            "response_sha256": "579e6618512163136305e1d30a164ac65aac22e11a56830ca6dd5d762753fb94",
+            "target_artifact": "src/tax_engine.ts",
+            "invocation_mode": "actual_mlx_inference"
+          },
+          {
+            "execution_id": "pe-exec-22aea097",
+            "migration_id": "mig-veloce-billing-2026",
+            "stage": "EXECUTE",
+            "invocation_id": "mlx-d57f8654e3e5",
+            "request_timestamp": "2026-11-28T09:15:20.776261+00:00",
+            "unit_id": "unit-a62355d8",
+            "purpose": "transform",
+            "endpoint": "http://127.0.0.1:19801/v1/chat/completions",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "prompt_tokens": 221,
+            "completion_tokens": 153,
+            "total_tokens": 374,
+            "duration_s": 2.6414,
+            "outcome": "SUCCESS",
+            "response_sha256": "8073d88d4a14b4614cb900fcd19077819f6297d99ae37871a767e64174936afb",
+            "target_artifact": "tests/billing.test.ts",
+            "invocation_mode": "actual_mlx_inference"
+          },
+          {
+            "execution_id": "pe-exec-22aea097",
+            "migration_id": "mig-veloce-billing-2026",
+            "stage": "REPAIR",
+            "invocation_id": "mlx-2964b31dbf8a",
+            "request_timestamp": "2026-11-28T09:15:24.768550+00:00",
+            "unit_id": "unit-a62355d8",
+            "purpose": "repair",
+            "endpoint": "http://127.0.0.1:19801/v1/chat/completions",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "prompt_tokens": 253,
+            "completion_tokens": 156,
+            "total_tokens": 409,
+            "duration_s": 2.9954,
+            "outcome": "SUCCESS",
+            "response_sha256": "310878c9a202188bfbe9132c1844944153e7734f4d24b244362a9921adfc5839",
+            "target_artifact": "tests/billing.test.ts",
+            "invocation_mode": "actual_mlx_inference"
+          },
+          {
+            "execution_id": "pe-exec-22aea097",
+            "migration_id": "mig-veloce-billing-2026",
+            "stage": "REPAIR",
+            "invocation_id": "mlx-15e2db3f37be",
+            "request_timestamp": "2026-11-28T09:15:27.987889+00:00",
+            "unit_id": "unit-a62355d8",
+            "purpose": "repair",
+            "endpoint": "http://127.0.0.1:19801/v1/chat/completions",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "prompt_tokens": 239,
+            "completion_tokens": 188,
+            "total_tokens": 427,
+            "duration_s": 3.1915,
+            "outcome": "SUCCESS",
+            "response_sha256": "2990a1fcd263b8679f4acc557b00dafe740e6fd355b30ff9db0a73372a538d16",
+            "target_artifact": "tests/billing.test.ts",
+            "invocation_mode": "actual_mlx_inference"
+          }
+        ]
+      },
+      "packaging": {
+        "archive_path": "/Users/kalachanddash/Developer/AutoForge-AI-OS/benchmarks/workspace/phase20e_campaign_20261128_091236/outputs/customer_b/veloce_billing_migration/delivery-96ada101/dist/veloce_billing_migration.tar.gz",
+        "archive_sha256": "78e108eaa1eecd7b62d2d57b24b632c6ff0ccb2c0c8b1f90135a1d7fb7c43a1f",
+        "manifest_path": "/Users/kalachanddash/Developer/AutoForge-AI-OS/benchmarks/workspace/phase20e_campaign_20261128_091236/outputs/customer_b/veloce_billing_migration/delivery-96ada101/artifacts/manifest.json",
+        "verified_files_count": 23,
+        "checksum_mismatches": [],
+        "proprietary_leaks": [],
+        "clean_room_dir": "/var/folders/fv/8c67x0990dq8cb6c57ph4kmh0000gn/T/clean_room_20e_b_20261128_091236"
+      },
+      "tsc_noemit_rc": 0,
+      "tsc_noemit_stderr": "",
+      "tsc_build_rc": 0,
+      "original_test_rc": 0,
+      "original_test_stderr": "",
+      "equivalence_passed": true,
+      "equivalence_error": null,
+      "acceptance_passed": true
+    },
+    "C": {
+      "status": "COMPLETED",
+      "execution_id": "exec-int-8a883be4",
+      "elapsed_s": 62.19,
+      "canonical_pipeline_trace": [
+        {
+          "stage_id": "understanding",
+          "stage_name": "Understanding",
+          "order": 1,
+          "status": "COMPLETED",
+          "reason": "Intent verified & execution path scoped",
+          "worker_type": "RequirementsAnalyst",
+          "worker_id": "worker_analyst_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "planning",
+          "stage_name": "Planning",
+          "order": 2,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Architectural decomposition & DAG generation",
+          "worker_type": "SoftwareArchitect",
+          "worker_id": "worker_architect_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "research",
+          "stage_name": "Research",
+          "order": 3,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Domain knowledge & technical grounding",
+          "worker_type": "ResearchEngineer",
+          "worker_id": "worker_research_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "design",
+          "stage_name": "Design",
+          "order": 4,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Schema specification & component contracts",
+          "worker_type": "DesignEngineer",
+          "worker_id": "worker_design_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "implementation",
+          "stage_name": "Implementation",
+          "order": 5,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Code synthesis, components & interfaces",
+          "worker_type": "BackendEngineer",
+          "worker_id": "worker_backend_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "testing",
+          "stage_name": "Testing",
+          "order": 6,
+          "status": "COMPLETED",
+          "reason": "Required \u2014 Unit tests, contract verification & regressions",
+          "worker_type": "QAEngineer",
+          "worker_id": "worker_qa_01",
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        },
+        {
+          "stage_id": "complete",
+          "stage_name": "Complete",
+          "order": 7,
+          "status": "COMPLETED",
+          "reason": "Packaging & delivery ready",
+          "worker_type": null,
+          "worker_id": null,
+          "model_id": "qwen2.5-coder-7b",
+          "node_id": "local_m1",
+          "duration_ms": 250.0,
+          "details": {}
+        }
+      ],
+      "output_preview": {
+        "project_id": "74fde196-3419-4c39-84c4-e6fa09288c0c",
+        "status": "COMPLETED",
+        "artifacts_count": 1,
+        "summary": "Canonical execution completed successfully for Refactor legacy Java 8 CDR processor into in-proce."
+      },
+      "inference_telemetry": {
+        "execution_id": "pe-exec-7b85bc05",
+        "endpoint": "http://127.0.0.1:19801/v1",
+        "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        "model_calls": 1,
+        "prompt_tokens": 740,
+        "completion_tokens": 667,
+        "model_time_s": 11.0416,
+        "llm_tokens_per_sec": 127.43,
+        "events": [
+          {
+            "execution_id": "pe-exec-7b85bc05",
+            "migration_id": "mig-aerogrid-gateway-2026",
+            "stage": "EXECUTE",
+            "invocation_id": "mlx-3a020dc8b3cd",
+            "request_timestamp": "2026-11-28T09:16:22.858985+00:00",
+            "unit_id": "unit-cc7ef5c8",
+            "purpose": "transform",
+            "endpoint": "http://127.0.0.1:19801/v1/chat/completions",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "prompt_tokens": 740,
+            "completion_tokens": 667,
+            "total_tokens": 1407,
+            "duration_s": 11.0416,
+            "outcome": "SUCCESS",
+            "response_sha256": "23c6d6a8f4974fda828089ab3b7b7cf229bf63b0bfa5c8c0f67b4cc3192bc944",
+            "target_artifact": "src/main/java/com/migrated/CallDetailRecordProcessor.java",
+            "invocation_mode": "actual_mlx_inference"
+          }
+        ]
+      },
+      "packaging": {
+        "archive_path": "/Users/kalachanddash/Developer/AutoForge-AI-OS/benchmarks/workspace/phase20e_campaign_20261128_091236/outputs/customer_c/aerogrid_cdr_gateway/delivery-5f740b28/dist/aerogrid_cdr_gateway.tar.gz",
+        "archive_sha256": "70060f09dea1fe04f2d829ac95e9db0cd11aeeb225f92d619bbcd5e848bdb9d5",
+        "manifest_path": "/Users/kalachanddash/Developer/AutoForge-AI-OS/benchmarks/workspace/phase20e_campaign_20261128_091236/outputs/customer_c/aerogrid_cdr_gateway/delivery-5f740b28/artifacts/manifest.json",
+        "verified_files_count": 19,
+        "checksum_mismatches": [],
+        "proprietary_leaks": [],
+        "clean_room_dir": "/var/folders/fv/8c67x0990dq8cb6c57ph4kmh0000gn/T/clean_room_20e_c_20261128_091236"
+      },
+      "javac_rc": 0,
+      "javac_stderr": "",
+      "golden_master_parity": true,
+      "baseline_records": [
+        "CDR-001|ACC-100|120|VOICE_DOM|US-EAST|3.0000",
+        "CDR-002|ACC-101|45|VOICE_INTL|EU-WEST|8.3250",
+        "CDR-003|ACC-102|500|DATA_MB|US-WEST|2.0000"
+      ],
+      "migrated_records": [
+        "CDR-001|ACC-100|120|VOICE_DOM|US-EAST|3.0000",
+        "CDR-002|ACC-101|45|VOICE_INTL|EU-WEST|8.3250",
+        "CDR-003|ACC-102|500|DATA_MB|US-WEST|2.0000"
+      ],
+      "no_unsolicited_spring": true,
+      "acceptance_passed": true
+    }
+  },
+  "unknown_baseline_negative_control": {
+    "execution_id": "exec-int-167b8fde",
+    "status": "REMEDIATING",
+    "blocked": true
+  },
+  "overall_verdict": "PASS"
+}

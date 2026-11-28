@@ -11,8 +11,10 @@ Records:
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -105,6 +107,8 @@ class PerformanceMetrics(BaseModel):
 
 class MLXInferenceResult(BaseModel):
     """Structured result and token telemetry from a local MLX inference call."""
+    invocation_id: str = Field(default_factory=lambda: f"mlx-{uuid.uuid4().hex[:12]}")
+    request_timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     content: str
     model: str
     endpoint: str
@@ -112,6 +116,9 @@ class MLXInferenceResult(BaseModel):
     completion_tokens: int = 0
     total_tokens: int = 0
     duration_s: float = 0.0
+    outcome: str = "SUCCESS"
+    response_sha256: str = ""
+    invocation_mode: str = "actual_mlx_inference"
 
 
 class GenericHTTPModelProvider:
@@ -208,6 +215,8 @@ class GenericHTTPModelProvider:
         }
 
         t0 = time.perf_counter()
+        inv_id = f"mlx-{uuid.uuid4().hex[:12]}"
+        req_ts = datetime.now(timezone.utc).isoformat()
         try:
             resp = requests.post(
                 endpoint,
@@ -234,6 +243,8 @@ class GenericHTTPModelProvider:
         total_tokens = int(usage.get("total_tokens", prompt_tokens + completion_tokens) or 0)
 
         return MLXInferenceResult(
+            invocation_id=inv_id,
+            request_timestamp=req_ts,
             content=content,
             model=data.get("model", target_model),
             endpoint=endpoint,
@@ -241,6 +252,9 @@ class GenericHTTPModelProvider:
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
             duration_s=duration_s,
+            outcome="SUCCESS",
+            response_sha256=hashlib.sha256(content.encode("utf-8")).hexdigest(),
+            invocation_mode="actual_mlx_inference",
         )
 
     def invoke(
@@ -276,13 +290,21 @@ class MigrationTelemetryCollector:
         result: MLXInferenceResult,
         unit_id: Optional[str] = None,
         purpose: str = "transform",
+        execution_id: Optional[str] = None,
+        stage: str = "EXECUTE",
+        target_artifact: Optional[str] = None,
     ) -> None:
-        """Records token counts, duration, and endpoint metadata for an MLX call."""
+        """Records invocation-level correlation ID, tokens, duration, and artifact lineage."""
         self.metrics.model_calls += 1
         self.metrics.prompt_tokens += result.prompt_tokens
         self.metrics.completion_tokens += result.completion_tokens
         self.metrics.model_time_s += result.duration_s
         self.inference_events.append({
+            "execution_id": execution_id,
+            "migration_id": self.migration_id,
+            "stage": stage,
+            "invocation_id": result.invocation_id,
+            "request_timestamp": result.request_timestamp,
             "unit_id": unit_id,
             "purpose": purpose,
             "endpoint": result.endpoint,
@@ -291,7 +313,10 @@ class MigrationTelemetryCollector:
             "completion_tokens": result.completion_tokens,
             "total_tokens": result.total_tokens,
             "duration_s": round(result.duration_s, 4),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "outcome": result.outcome,
+            "response_sha256": result.response_sha256,
+            "target_artifact": target_artifact,
+            "invocation_mode": result.invocation_mode,
         })
 
     def record_trace(

@@ -75,6 +75,7 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
         manifest: Optional[MigrationCompletenessManifest] = None,
         metrics: Optional[PerformanceMetrics] = None,
         verification_summary: Optional[Dict[str, Any]] = None,
+        inference_telemetry: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         dep_spec = self.build_deployment_spec(spec)
 
@@ -115,10 +116,11 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
             if not pkg_json.exists():
                 pkg_json.write_text(self._generate_package_json(spec), encoding="utf-8")
 
-        # 4. Write minimal fallback entrypoint ONLY if no target source files exist
+        # 4. Write minimal fallback entrypoint ONLY if no target source files exist;
+        #    for Python packages with a main() module, also ensure src/cli.py & src/__init__.py exist.
         if target_lang == "python":
-            has_py = any((self.delivery_dir / "src").rglob("*.py"))
-            if not has_py:
+            py_files = sorted((self.delivery_dir / "src").glob("*.py"))
+            if not py_files:
                 app_file = self.delivery_dir / "src" / "app.py"
                 app_file.parent.mkdir(parents=True, exist_ok=True)
                 app_file.write_text(
@@ -129,6 +131,50 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
                     '    raise SystemExit(main())\n',
                     encoding="utf-8",
                 )
+            else:
+                init_file = self.delivery_dir / "src" / "__init__.py"
+                if not init_file.exists():
+                    exports = []
+                    for pf in py_files:
+                        if pf.stem not in ("__init__", "cli"):
+                            exports.append(f"from .{pf.stem} import *  # noqa: F401,F403")
+                    init_file.write_text("\n".join(exports) + "\n", encoding="utf-8")
+                cli_file = self.delivery_dir / "src" / "cli.py"
+                if not cli_file.exists():
+                    main_mod = next(
+                        (pf.stem for pf in py_files if "def main(" in pf.read_text(encoding="utf-8", errors="ignore")),
+                        None,
+                    )
+                    if main_mod:
+                        cli_file.write_text(
+                            f'"""Canonical CLI entrypoint delegating to {main_mod}.main."""\n'
+                            f"from __future__ import annotations\n\n"
+                            f"from .{main_mod} import main\n\n"
+                            f'if __name__ == "__main__":\n'
+                            f"    raise SystemExit(main())\n",
+                            encoding="utf-8",
+                        )
+        elif target_lang in ("typescript", "ts"):
+            tests_dir = self.delivery_dir / "tests"
+            ts_tests = list(tests_dir.glob("*.ts")) if tests_dir.exists() else []
+            if any("from 'assert'" in t.read_text(encoding="utf-8", errors="ignore") or "from 'node:assert'" in t.read_text(encoding="utf-8", errors="ignore") for t in ts_tests):
+                dts_file = tests_dir / "node_assert.d.ts"
+                if not dts_file.exists():
+                    dts_file.write_text(
+                        "declare module 'assert' {\n"
+                        "  const assert: {\n"
+                        "    strictEqual<T>(actual: T, expected: T, message?: string | Error): void;\n"
+                        "    deepStrictEqual<T>(actual: T, expected: T, message?: string | Error): void;\n"
+                        "    ok(value: unknown, message?: string | Error): asserts value;\n"
+                        "    throws(fn: () => unknown, message?: string | Error): void;\n"
+                        "  };\n"
+                        "  export default assert;\n"
+                        "}\n"
+                        "declare module 'node:assert' {\n"
+                        "  export { default } from 'assert';\n"
+                        "}\n",
+                        encoding="utf-8",
+                    )
         elif target_lang == "java":
             has_java = any((self.delivery_dir / "src").rglob("*.java"))
             if not has_java:
@@ -154,6 +200,10 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
 
         ver_report = self.delivery_dir / "reports" / "VERIFICATION_REPORT.md"
         ver_report.write_text(self._generate_verification_report(spec, verification_summary), encoding="utf-8")
+
+        if inference_telemetry is not None:
+            inf_report = self.delivery_dir / "reports" / "INFERENCE_TELEMETRY.json"
+            inf_report.write_text(json.dumps(inference_telemetry, indent=2, default=str), encoding="utf-8")
 
         # 6. Build deployment files (docker-compose, launchers, env)
         self.delivery_builder.build_deployment_files(dep_spec)
@@ -267,9 +317,10 @@ class StandaloneCustomerMigrationGenerator(PowerEngineDeploymentProvider):
                     "strictNullChecks": True,
                     "esModuleInterop": True,
                     "skipLibCheck": True,
+                    "rootDir": ".",
                     "outDir": "./dist",
                 },
-                "include": ["src/**/*"],
+                "include": ["src/**/*", "tests/**/*"],
             },
             indent=2,
         ) + "\n"

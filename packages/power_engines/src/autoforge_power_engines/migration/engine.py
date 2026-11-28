@@ -171,7 +171,21 @@ class CodeMigrationPowerEngine(PowerEngine):
             source_input_dir=source_input_dir,
             workspace_root=workspace_root,
         ).characterize()
-        ctx.telemetry["baseline"] = baseline_report.model_dump()
+        baseline_dict = baseline_report.model_dump()
+        if baseline_report.status == "UNKNOWN_BASELINE":
+            custom = getattr(spec, "custom_parameters", None) or {}
+            if not custom.get("allow_unknown_baseline"):
+                baseline_dict["blocked"] = True
+                ctx.telemetry["baseline"] = baseline_dict
+                raise RuntimeError(
+                    "BLOCKED: UNKNOWN_BASELINE — No executable baseline tests, main entrypoints, "
+                    "or baseline fixtures discovered, and no explicit customer authorization "
+                    "('allow_unknown_baseline=True') was provided."
+                )
+            baseline_dict["baseline_exception_authorized"] = True
+            baseline_dict["authorized_by"] = custom.get("unknown_baseline_authorized_by", "customer")
+            baseline_dict["equivalence_claimed"] = False
+        ctx.telemetry["baseline"] = baseline_dict
 
         # Evaluate overall risk
         overall_risk = MigrationRiskClassifier.evaluate_overall(
@@ -262,11 +276,19 @@ class CodeMigrationPowerEngine(PowerEngine):
                 prompt: str,
                 system: Optional[str] = None,
                 _unit_id: str = unit.unit_id,
+                _target_path: str = unit.target_path,
             ) -> str:
                 if self.ai_inference_fn is not None:
                     return self.ai_inference_fn(prompt)
                 res = self.model_provider.invoke_with_telemetry(prompt=prompt, system=system)
-                telemetry.record_inference(res, unit_id=_unit_id, purpose="transform")
+                telemetry.record_inference(
+                    res,
+                    unit_id=_unit_id,
+                    purpose="transform",
+                    execution_id=ctx.execution_id,
+                    stage="EXECUTE",
+                    target_artifact=_target_path,
+                )
                 return res.content
 
             rec = pipeline.transform_unit(
@@ -459,7 +481,7 @@ class CodeMigrationPowerEngine(PowerEngine):
                     working_dir=target_dir,
                 )
 
-            def ai_repair_fn(code: str, diagnostics: List[str], _unit_id: str = unit.unit_id, _lang: str = unit.target_language) -> str:
+            def ai_repair_fn(code: str, diagnostics: List[str], _unit_id: str = unit.unit_id, _lang: str = unit.target_language, _target_path: str = unit.target_path) -> str:
                 prompt = (
                     f"Fix the following {_lang} file that failed verification.\n"
                     f"Diagnostics:\n" + "\n".join(f"- {d}" for d in diagnostics) + "\n\n"
@@ -472,7 +494,14 @@ class CodeMigrationPowerEngine(PowerEngine):
                     prompt=prompt,
                     system=f"You are a senior {_lang} compiler repair engineer. Output only valid code.",
                 )
-                telemetry.record_inference(res, unit_id=_unit_id, purpose="repair")
+                telemetry.record_inference(
+                    res,
+                    unit_id=_unit_id,
+                    purpose="repair",
+                    execution_id=ctx.execution_id,
+                    stage="REPAIR",
+                    target_artifact=_target_path,
+                )
                 return res.content
 
             res = repair_engine.execute_repair_loop(
@@ -553,8 +582,22 @@ class CodeMigrationPowerEngine(PowerEngine):
             target_dir=target_dir,
         )
 
-        # Finalize metrics
+        # Finalize metrics and durable inference telemetry
         metrics = telemetry.finalize()
+        inference_telemetry = {
+            "execution_id": ctx.execution_id,
+            "endpoint": self.model_provider.base_url,
+            "model": self.model_provider.default_model,
+            "model_calls": metrics.model_calls,
+            "prompt_tokens": metrics.prompt_tokens,
+            "completion_tokens": metrics.completion_tokens,
+            "model_time_s": round(metrics.model_time_s, 4),
+            "llm_tokens_per_sec": round(metrics.llm_tokens_per_sec, 2),
+            "events": telemetry.inference_events,
+        }
+        ctx.telemetry["inference_telemetry"] = inference_telemetry
+        if isinstance(ctx.telemetry.get("verification_scorecard"), dict):
+            ctx.telemetry["verification_scorecard"]["inference_telemetry"] = inference_telemetry
 
         # Build customer package via Generator
         generator = StandaloneCustomerMigrationGenerator(ctx.delivery_dir)
@@ -564,6 +607,7 @@ class CodeMigrationPowerEngine(PowerEngine):
             manifest=manifest,
             metrics=metrics,
             verification_summary=ctx.telemetry.get("verification_scorecard"),
+            inference_telemetry=inference_telemetry,
         )
 
         telemetry.metrics.packaging_time_s = time.perf_counter() - pkg_start

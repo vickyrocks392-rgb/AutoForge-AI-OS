@@ -412,7 +412,46 @@ class BaselineCharacterizer:
                 if proc.returncode == 0:
                     vectors_captured += 1
 
-        # 3. Discover baseline JSON fixture vectors
+        # 3. Discover Java tests or runnable main classes
+        java_files = list(self.staging_dir.rglob("*.java"))
+        if java_files:
+            from autoforge_power_engines.migration.verifier import ToolchainDiscoveryService
+            javac_bin = ToolchainDiscoveryService.discover_javac()
+            if javac_bin:
+                java_bin = str(Path(javac_bin).parent / "java")
+                classes_dir = self.staging_dir / ".baseline_classes"
+                classes_dir.mkdir(exist_ok=True)
+                c_proc = subprocess.run(
+                    [javac_bin, "-d", str(classes_dir)] + [str(jf) for jf in java_files],
+                    cwd=str(self.staging_dir),
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                if c_proc.returncode == 0:
+                    import re as _re
+                    for jf in java_files:
+                        txt = jf.read_text(encoding="utf-8", errors="ignore")
+                        if "public static void main" in txt:
+                            m_pkg = _re.search(r"^\s*package\s+([A-Za-z0-9_.]+)\s*;", txt, _re.MULTILINE)
+                            cls_name = f"{m_pkg.group(1)}.{jf.stem}" if m_pkg else jf.stem
+                            r_proc = subprocess.run(
+                                [java_bin, "-cp", str(classes_dir), cls_name],
+                                cwd=str(self.staging_dir),
+                                capture_output=True,
+                                text=True,
+                                timeout=30,
+                            )
+                            commands_run.append({
+                                "runner": f"java {cls_name}",
+                                "returncode": r_proc.returncode,
+                                "stdout": r_proc.stdout,
+                                "stderr": r_proc.stderr,
+                            })
+                            if r_proc.returncode == 0:
+                                vectors_captured += 1
+
+        # 4. Discover baseline JSON fixture vectors
         for vec_file in sorted(self.staging_dir.rglob("*baseline*.json")):
             try:
                 raw = vec_file.read_text(encoding="utf-8")

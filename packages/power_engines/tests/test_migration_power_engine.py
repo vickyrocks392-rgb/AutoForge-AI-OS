@@ -641,6 +641,7 @@ class TestMigrationPowerEngine(unittest.TestCase):
             output_root=str(self.output_root),
             migration_type=MigrationType.LANGUAGE_MIGRATION,
             migration_objective="Test canonical 11 stages",
+            custom_parameters={"allow_unknown_baseline": True, "unknown_baseline_authorized_by": "unit_test"},
         )
 
         engine = CodeMigrationPowerEngine()
@@ -732,6 +733,7 @@ class TestMigrationPowerEngine(unittest.TestCase):
             output_root=str(self.output_root),
             migration_type=MigrationType.REFACTORING,
             migration_objective="Test detached execution",
+            custom_parameters={"allow_unknown_baseline": True, "unknown_baseline_authorized_by": "unit_test"},
         )
 
         # Create source file

@@ -126,3 +126,29 @@ def test_bounded_repair_exhausts_budget_and_fails_closed(tmp_path: Path) -> None
     assert res.repaired is False
     assert res.iterations_used == 2
     assert res.final_status == VerificationStatus.FAIL
+
+
+def test_engine_blocks_unknown_baseline_fail_closed(tmp_path: Path) -> None:
+    import asyncio
+    from autoforge_power_engines.migration.engine import CodeMigrationPowerEngine
+    from autoforge_power_engines.migration.spec import CustomerMigrationSpecification
+
+    src = tmp_path / "untested_src"
+    src.mkdir()
+    (src / "orphan.py").write_text("def f(x):\n    return x + 1\n", encoding="utf-8")
+
+    spec = CustomerMigrationSpecification(
+        project_name="Blocked Unknown Baseline",
+        project_description="Verify fail-closed on UNKNOWN_BASELINE",
+        migration_id="mig-blocked-01",
+        source_path=str(src),
+        source_languages=["python"],
+        target_language="python",
+        output_root=str(tmp_path / "out"),
+        migration_objective="Should block on missing baseline",
+    )
+    engine = CodeMigrationPowerEngine()
+    res = asyncio.run(engine.execute_lifecycle(spec, auto_approve_safe_risks=True))
+    assert res.success is False
+    assert "BLOCKED: UNKNOWN_BASELINE" in (res.error_message or "")
+

@@ -434,7 +434,7 @@ def main() -> int:
     base_out_json = cr_a / "baseline_out.json"
     mig_out_json = cr_a / "migrated_out.json"
     subprocess.run([sys.executable, str(cust_a_in / "portfolio_engine.py"), "--input", str(pos_file), "--market", str(mkt_file), "--confidence", "0.95", "--output", str(base_out_json)], check=True)
-    subprocess.run([sys.executable, "-m", "src.portfolio_engine", "--input", str(pos_file), "--market", str(mkt_file), "--confidence", "0.95", "--output", str(mig_out_json)], cwd=str(cr_a), check=True)
+    subprocess.run([sys.executable, "-m", "src.cli", "--input", str(pos_file), "--market", str(mkt_file), "--confidence", "0.95", "--output", str(mig_out_json)], cwd=str(cr_a), check=True)
     base_a_data = json.loads(base_out_json.read_text(encoding="utf-8"))
     mig_a_data = json.loads(mig_out_json.read_text(encoding="utf-8"))
     eq_a, err_a = BehaviorEquivalenceEngine.compare_outputs(
@@ -452,18 +452,23 @@ def main() -> int:
     all_py_src = "\n".join(p.read_text(encoding="utf-8") for p in (cr_a / "src").rglob("*.py"))
     no_bloat_a = ("fastapi" not in all_py_src.lower()) and ("pydantic" not in all_py_src.lower())
 
+    inf_a_path = cr_a / "reports" / "INFERENCE_TELEMETRY.json"
+    inf_a = json.loads(inf_a_path.read_text(encoding="utf-8")) if inf_a_path.is_file() else {}
+
     campaign_report["customers"]["A"] = {
         "status": out_a.status,
         "execution_id": out_a.execution_id,
         "elapsed_s": round(dur_a, 2),
         "canonical_pipeline_trace": [s.model_dump() for s in out_a.stages],
         "output_preview": out_a.output_preview,
+        "inference_telemetry": inf_a,
         "packaging": pkg_a,
         "clean_room_pytest_rc": pytest_a.returncode,
+        "cli_entrypoint_verified": "python -m src.cli",
         "equivalence_passed": eq_a,
         "equivalence_error": err_a,
         "no_unsolicited_frameworks": no_bloat_a,
-        "acceptance_passed": (pytest_a.returncode == 0 and eq_a and no_bloat_a and not pkg_a["checksum_mismatches"] and not pkg_a["proprietary_leaks"]),
+        "acceptance_passed": (pytest_a.returncode == 0 and eq_a and no_bloat_a and inf_a.get("model_calls", 0) > 0 and not pkg_a["checksum_mismatches"] and not pkg_a["proprietary_leaks"]),
     }
     print(f"  Customer A acceptance_passed={campaign_report['customers']['A']['acceptance_passed']} (elapsed={dur_a:.2f}s)")
 
@@ -499,16 +504,20 @@ def main() -> int:
     pkg_b = verify_manifest_and_extract(deliv_b, "veloce_billing_migration", cr_b)
 
     tsc_bin = toolchains["typescript"]["path"]
+    tsconfig_data = json.loads((cr_b / "tsconfig.json").read_text(encoding="utf-8"))
+    assert "tests/**/*" in tsconfig_data.get("include", []), "tsconfig.json must include tests/**/*"
     tsc_proc = subprocess.run([tsc_bin, "--noEmit", "-p", str(cr_b / "tsconfig.json")], cwd=str(cr_b), capture_output=True, text=True)
-    # Compile JS output with tsc to temp outDir and run Node equivalence comparison
+    # Compile JS output with tsc to dist/ (includes src/ and tests/) and run preserved original test + Node equivalence comparison
     tsc_build = subprocess.run([tsc_bin, "-p", str(cr_b / "tsconfig.json")], cwd=str(cr_b), capture_output=True, text=True)
     node_bin = shutil.which("node")
+    orig_test_js = cr_b / "dist" / "tests" / "billing.test.js"
+    orig_test_proc = subprocess.run([node_bin, str(orig_test_js)], cwd=str(cr_b), capture_output=True, text=True)
     base_js_script = (
         f"const {{ calculateInvoice }} = require('{cust_b_in / 'invoice_calculator.js'}');"
         "console.log(JSON.stringify(calculateInvoice('acct-99', [{itemId:'pro',unitPriceCents:4900,quantity:5},{itemId:'addon',unitPriceCents:1500,quantity:2}], 'US_CA', 0.1)));"
     )
     mig_ts_script = (
-        f"import {{ calculateInvoice }} from '{cr_b / 'dist' / 'invoice_calculator.js'}';"
+        f"import {{ calculateInvoice }} from '{cr_b / 'dist' / 'src' / 'invoice_calculator.js'}';"
         "console.log(JSON.stringify(calculateInvoice('acct-99', [{itemId:'pro',unitPriceCents:4900,quantity:5},{itemId:'addon',unitPriceCents:1500,quantity:2}], 'US_CA', 0.1)));"
     )
     base_b_proc = subprocess.run([node_bin, "-e", base_js_script], capture_output=True, text=True, check=True)
@@ -525,19 +534,25 @@ def main() -> int:
         },
     )
 
+    inf_b_path = cr_b / "reports" / "INFERENCE_TELEMETRY.json"
+    inf_b = json.loads(inf_b_path.read_text(encoding="utf-8")) if inf_b_path.is_file() else {}
+
     campaign_report["customers"]["B"] = {
         "status": out_b.status,
         "execution_id": out_b.execution_id,
         "elapsed_s": round(dur_b, 2),
         "canonical_pipeline_trace": [s.model_dump() for s in out_b.stages],
         "output_preview": out_b.output_preview,
+        "inference_telemetry": inf_b,
         "packaging": pkg_b,
         "tsc_noemit_rc": tsc_proc.returncode,
         "tsc_noemit_stderr": tsc_proc.stderr,
         "tsc_build_rc": tsc_build.returncode,
+        "original_test_rc": orig_test_proc.returncode,
+        "original_test_stderr": orig_test_proc.stderr,
         "equivalence_passed": eq_b,
         "equivalence_error": err_b,
-        "acceptance_passed": (tsc_proc.returncode == 0 and tsc_build.returncode == 0 and eq_b and not pkg_b["checksum_mismatches"] and not pkg_b["proprietary_leaks"]),
+        "acceptance_passed": (tsc_proc.returncode == 0 and tsc_build.returncode == 0 and orig_test_proc.returncode == 0 and eq_b and inf_b.get("model_calls", 0) > 0 and not pkg_b["checksum_mismatches"] and not pkg_b["proprietary_leaks"]),
     }
     print(f"  Customer B acceptance_passed={campaign_report['customers']['B']['acceptance_passed']} (elapsed={dur_b:.2f}s)")
 
@@ -599,12 +614,16 @@ def main() -> int:
     all_java_src = "\n".join(Path(p).read_text(encoding="utf-8") for p in mig_java_files)
     no_spring_c = "org.springframework" not in all_java_src
 
+    inf_c_path = cr_c / "reports" / "INFERENCE_TELEMETRY.json"
+    inf_c = json.loads(inf_c_path.read_text(encoding="utf-8")) if inf_c_path.is_file() else {}
+
     campaign_report["customers"]["C"] = {
         "status": out_c.status,
         "execution_id": out_c.execution_id,
         "elapsed_s": round(dur_c, 2),
         "canonical_pipeline_trace": [s.model_dump() for s in out_c.stages],
         "output_preview": out_c.output_preview,
+        "inference_telemetry": inf_c,
         "packaging": pkg_c,
         "javac_rc": javac_mig.returncode,
         "javac_stderr": javac_mig.stderr,
@@ -612,11 +631,43 @@ def main() -> int:
         "baseline_records": base_java_out,
         "migrated_records": mig_java_out,
         "no_unsolicited_spring": no_spring_c,
-        "acceptance_passed": (javac_mig.returncode == 0 and eq_c and no_spring_c and not pkg_c["checksum_mismatches"] and not pkg_c["proprietary_leaks"]),
+        "acceptance_passed": (javac_mig.returncode == 0 and eq_c and no_spring_c and inf_c.get("model_calls", 0) > 0 and not pkg_c["checksum_mismatches"] and not pkg_c["proprietary_leaks"]),
     }
     print(f"  Customer C acceptance_passed={campaign_report['customers']['C']['acceptance_passed']} (elapsed={dur_c:.2f}s)")
 
-    all_passed = all(campaign_report["customers"][c]["acceptance_passed"] for c in ("A", "B", "C"))
+    # ── NEGATIVE CONTROL: UNKNOWN_BASELINE FAIL-CLOSED VIA CANONICAL PIPELINE ──
+    print("\n[6/6] Running UNKNOWN_BASELINE fail-closed negative control via canonical API...")
+    neg_in = inputs_root / "neg_unknown_baseline"
+    neg_in.mkdir(parents=True, exist_ok=True)
+    (neg_in / "orphan.py").write_text("def compute(x):\n    return x * 2\n", encoding="utf-8")
+    neg_out = campaign_ws / "outputs" / "neg_unknown_baseline"
+    neg_out.mkdir(parents=True, exist_ok=True)
+    req_neg = IntentExecutionRequest(
+        prompt="Modernize orphan.py without baseline tests.",
+        intent_type="code_migration",
+        context={
+            "capability": "code_migration",
+            "project_id": "mig-neg-unknown-baseline",
+            "project_name": "neg_unknown_baseline",
+            "project_description": "Negative control for UNKNOWN_BASELINE fail-closed",
+            "migration_id": "mig-neg-unknown-baseline",
+            "migration_objective": "Verify UNKNOWN_BASELINE blocks canonical pipeline",
+            "source_path": str(neg_in),
+            "source_languages": ["python"],
+            "target_language": "python",
+            "output_root": str(neg_out),
+        },
+    )
+    out_neg = api_service.execute_intent_pipeline(req_neg)
+    neg_blocked = out_neg.status.upper() != "COMPLETED"
+    campaign_report["unknown_baseline_negative_control"] = {
+        "execution_id": out_neg.execution_id,
+        "status": out_neg.status,
+        "blocked": neg_blocked,
+    }
+    print(f"  Negative Control status={out_neg.status}, blocked={neg_blocked}")
+
+    all_passed = all(campaign_report["customers"][c]["acceptance_passed"] for c in ("A", "B", "C")) and neg_blocked
     campaign_report["overall_verdict"] = "PASS" if all_passed else "FAIL"
 
     results_dir = REPO_ROOT / "benchmarks" / "results"

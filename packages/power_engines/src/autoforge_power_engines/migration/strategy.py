@@ -381,10 +381,17 @@ class PythonModernizationStrategy(MigrationStrategy):
                 candidate = _strip_markdown_fences(raw)
                 # Normalize relative ESM imports for NodeNext (append .js if missing)
                 candidate = re.sub(
-                    r"(from\s+['\"])(\./[^'\".]+)(['\"])",
+                    r"(from\s+['\"])(\.\.?/[^'\".]+)(['\"])",
                     r"\1\2.js\3",
                     candidate,
                 )
+                # If transforming a test file under tests/, redirect ../<mod>.js to ../src/<mod>.js
+                if unit.target_path.startswith("tests/"):
+                    candidate = re.sub(
+                        r"(from\s+['\"])\.\./(?!src/)([A-Za-z0-9_.-]+)(['\"])",
+                        r"\1../src/\2\3",
+                        candidate,
+                    )
                 lowered = candidate.lower()
                 if (
                     candidate
@@ -530,10 +537,17 @@ class JavaScriptToTypeScriptStrategy(MigrationStrategy):
                 candidate = _strip_markdown_fences(raw)
                 # Normalize relative ESM imports for NodeNext (append .js if missing)
                 candidate = re.sub(
-                    r"(from\s+['\"])(\./[^'\".]+)(['\"])",
+                    r"(from\s+['\"])(\.\.?/[^'\".]+)(['\"])",
                     r"\1\2.js\3",
                     candidate,
                 )
+                # If transforming a test file under tests/, redirect ../<mod>.js to ../src/<mod>.js
+                if unit.target_path.startswith("tests/"):
+                    candidate = re.sub(
+                        r"(from\s+['\"])\.\./(?!src/)([A-Za-z0-9_.-]+)(['\"])",
+                        r"\1../src/\2\3",
+                        candidate,
+                    )
                 lowered = candidate.lower()
                 if (
                     candidate
@@ -643,10 +657,17 @@ class JavaModernizationStrategy(MigrationStrategy):
                 candidate = _strip_markdown_fences(raw)
                 # Normalize relative ESM imports for NodeNext (append .js if missing)
                 candidate = re.sub(
-                    r"(from\s+['\"])(\./[^'\".]+)(['\"])",
+                    r"(from\s+['\"])(\.\.?/[^'\".]+)(['\"])",
                     r"\1\2.js\3",
                     candidate,
                 )
+                # If transforming a test file under tests/, redirect ../<mod>.js to ../src/<mod>.js
+                if unit.target_path.startswith("tests/"):
+                    candidate = re.sub(
+                        r"(from\s+['\"])\.\./(?!src/)([A-Za-z0-9_.-]+)(['\"])",
+                        r"\1../src/\2\3",
+                        candidate,
+                    )
                 lowered = candidate.lower()
                 if (
                     candidate
