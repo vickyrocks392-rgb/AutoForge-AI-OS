@@ -1,520 +1,1175 @@
 """
-Local-First HTTP Server & REST API Router for AutoForge AI OS.
-Serves the Product Experience and acts as the application boundary.
+HTTP & ASGI Server for AutoForge AI OS Product Experience (Phase 21 M1b).
+
+Replaces the synchronous single-threaded HTTPServer with FastAPI + Uvicorn ASGI,
+preserving all existing REST routes, ApiAuthenticator (SHC-02), and
+create_server() backward compatibility for existing test suites.
+
+Adds:
+- Native async POST /api/intent/execute (202 Accepted, or ?wait=true)
+- GET /api/executions/{execution_id}/snapshot (single-source UiEventStore)
+- GET /api/events/stream (authenticated SSE with explicit cursor_mode & backpressure)
+- POST /api/executions/{execution_id}/{cancel,pause,resume}
+- GET /api/artifacts/{project_id}/content (path-confined text/JSON for sandboxed srcdoc)
+- Host/Origin validation, 10 MB body limit, 11-directive CSP, zero wildcard CORS.
 """
 
 from __future__ import annotations
-import json
-import os
-import urllib.parse
-from http import HTTPStatus
-from http.server import HTTPServer, SimpleHTTPRequestHandler
-from typing import Any, Dict, Optional
 
-from autoforge_api.auth import ApiAuthError, ApiAuthenticator, auth_is_disabled
-from autoforge_api.models import WorkspaceMode
+import asyncio
+import inspect
+import json
+import logging
+import os
+import socket
+import threading
+import time
+import urllib.parse
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
+
+from autoforge_api.auth import ApiAuthError, ApiAuthenticator, AuthenticatedCaller
+from autoforge_api.event_journal import UiEventEnvelope
+from autoforge_api.models import (
+    CapabilityExecutionRequest,
+    HITLDecisionRequest,
+    IntentAnalysisRequest,
+    IntentExecutionRequest,
+    ModelCreateOrUpdateRequest,
+    NodeCreateOrUpdateRequest,
+    ProjectCreateRequest,
+    ProjectUploadRequest,
+    WorkspaceMode,
+)
 from autoforge_api.redaction import redact_secrets
 from autoforge_api.service import AutoForgeApiService
 
-#: API paths readable without authentication. Deliberately minimal: read-only
-#: liveness/metadata only. Every other /api path requires an authenticated caller.
-PUBLIC_API_PATHS: frozenset[str] = frozenset({"/api/system/status"})
+logger = logging.getLogger("autoforge.api.server")
+
+MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024  # 10 MB
+SSE_SUBSCRIBER_QUEUE_MAXSIZE = 1000
+SSE_KEEPALIVE_SECONDS = 15.0
 
 
-def _extract_project_id(path: str) -> str | None:
-    """Resolve the project identity encoded in an API path, if any.
+@dataclass
+class _SseSubscriber:
+    sub_id: str
+    cursor_mode: str
+    execution_id: Optional[str]
+    loop: asyncio.AbstractEventLoop
+    queue: asyncio.Queue[Optional[UiEventEnvelope]] = field(
+        default_factory=lambda: asyncio.Queue(maxsize=SSE_SUBSCRIBER_QUEUE_MAXSIZE)
+    )
+    overflow_flag: bool = False
+    closed: bool = False
+    resync_event: asyncio.Event = field(default_factory=asyncio.Event)
+    degraded_queue: asyncio.Queue[Dict[str, Any]] = field(
+        default_factory=lambda: asyncio.Queue(maxsize=32)
+    )
 
-    Runs BEFORE the resource is fetched or mutated so authorization can be
-    evaluated against the real target rather than a caller-supplied claim.
-    """
-    parts = [p for p in path.split("/") if p]
+
+class _SseBroker:
+    """Thread-safe fan-out broker from UiEventStore post-commit to SSE subscribers."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._subscribers: Dict[str, _SseSubscriber] = {}
+
+    def register(self, sub: _SseSubscriber) -> None:
+        with self._lock:
+            self._subscribers[sub.sub_id] = sub
+
+    def unregister(self, sub_id: str) -> None:
+        with self._lock:
+            sub = self._subscribers.pop(sub_id, None)
+            if sub is not None:
+                sub.closed = True
+
+    def on_commit(self, envelope: UiEventEnvelope) -> None:
+        with self._lock:
+            subs = list(self._subscribers.values())
+        for sub in subs:
+            if sub.closed or sub.overflow_flag:
+                continue
+            if sub.cursor_mode == "execution" and sub.execution_id != envelope.execution_id:
+                continue
+            try:
+                sub.loop.call_soon_threadsafe(self._enqueue_on_loop, sub, envelope)
+            except RuntimeError:
+                pass
+
+    def on_degraded(self, alert: Dict[str, Any]) -> None:
+        with self._lock:
+            subs = list(self._subscribers.values())
+        for sub in subs:
+            if sub.closed:
+                continue
+            try:
+                sub.loop.call_soon_threadsafe(self._enqueue_degraded_on_loop, sub, alert)
+            except RuntimeError:
+                pass
+
+    @staticmethod
+    def _enqueue_on_loop(sub: _SseSubscriber, envelope: UiEventEnvelope) -> None:
+        if sub.closed or sub.overflow_flag:
+            return
+        try:
+            sub.queue.put_nowait(envelope)
+        except asyncio.QueueFull:
+            sub.overflow_flag = True
+            while not sub.queue.empty():
+                try:
+                    sub.queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+            sub.resync_event.set()
+
+    @staticmethod
+    def _enqueue_degraded_on_loop(sub: _SseSubscriber, alert: Dict[str, Any]) -> None:
+        if sub.closed:
+            return
+        try:
+            sub.degraded_queue.put_nowait(alert)
+        except asyncio.QueueFull:
+            pass
+
+    def shutdown(self) -> None:
+        with self._lock:
+            subs = list(self._subscribers.values())
+            self._subscribers.clear()
+        for sub in subs:
+            sub.closed = True
+            try:
+                sub.loop.call_soon_threadsafe(sub.resync_event.set)
+            except RuntimeError:
+                pass
+
+
+def _build_csp_header(port: int) -> str:
+    return (
+        f"default-src 'self'; "
+        f"script-src 'self'; "
+        f"style-src 'self'; "
+        f"img-src 'self' data:; "
+        f"font-src 'self'; "
+        f"connect-src 'self' http://127.0.0.1:{port} http://localhost:{port}; "
+        f"frame-src 'self'; "
+        f"frame-ancestors 'none'; "
+        f"form-action 'self'; "
+        f"base-uri 'self'; "
+        f"object-src 'none'"
+    )
+
+
+def _extract_project_id(path: str, query: Optional[Dict[str, List[str]]] = None) -> Optional[str]:
+    """Extract a project_id from URL path or query parameters for IDOR checks."""
+    parts = [urllib.parse.unquote(p) for p in path.strip("/").split("/") if p]
     if len(parts) >= 3 and parts[0] == "api" and parts[1] == "projects":
-        return urllib.parse.unquote(parts[2])
+        candidate = parts[2]
+        if candidate not in {"output", "upload"}:
+            return candidate
+    if query and query.get("project_id"):
+        return urllib.parse.unquote(str(query["project_id"][0]))
     return None
 
 
+def _is_allowed_host(host_header: str) -> bool:
+    if not host_header:
+        return True
+    hostname = host_header.split(":", 1)[0].strip().lower()
+    return hostname in {"127.0.0.1", "localhost", "testserver", "::1", "[::1]"}
 
-class AutoForgeRequestHandler(SimpleHTTPRequestHandler):
-    """
-    HTTP Request Handler serving both the static web frontend and the REST API boundary.
-    """
 
-    service: AutoForgeApiService = None
-    web_dir: str = ""
-    authenticator: Any = None
+def _is_allowed_origin(origin_header: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(origin_header)
+        return parsed.scheme in {"http", "https"} and (parsed.hostname or "").lower() in {
+            "127.0.0.1",
+            "localhost",
+            "testserver",
+        }
+    except Exception:
+        return False
 
-    # ── Authentication / Authorization boundary (SHC-02) ───────────────────
 
-    def _authenticate_request(self, path: str):
-        """Single canonical authentication + project-authorization gate.
+def create_app(
+    service: Optional[AutoForgeApiService] = None,
+    web_dir: Optional[str] = None,
+    authenticator: Optional[ApiAuthenticator] = None,
+    host: str = "127.0.0.1",
+    port: int = 8787,
+) -> FastAPI:
+    """Create the production ASGI FastAPI application."""
+    svc = service or AutoForgeApiService()
+    resolved_web_dir = Path(
+        web_dir or os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "web", "public"))
+    )
 
-        Called at the top of every /api verb handler. Returns the authenticated
-        caller, or ``None`` after having already written an error response.
-        """
-        if self.authenticator is None:
-            self._send_error_json(
-                HTTPStatus.SERVICE_UNAVAILABLE, "API authentication is not configured."
+    auth = authenticator
+    if auth is None:
+        from autoforge_security.engine import SecurityPlatform
+
+        auth = ApiAuthenticator(security_platform=SecurityPlatform())
+
+    broker = _SseBroker()
+    svc.event_store.set_callbacks(
+        on_commit=broker.on_commit,
+        on_degraded=broker.on_degraded,
+        on_critical_failure=svc._on_critical_journal_failure,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            broker.shutdown()
+            for eid in svc.task_registry.active_execution_ids():
+                try:
+                    await svc.cancel_execution_async(eid, reason="server_shutdown", cooperative_timeout=3.0)
+                except Exception:
+                    pass
+            svc.event_sequencer.stop()
+            svc.event_store.drain_and_close(timeout=3.0)
+            for pid in list(getattr(svc.runtime_manager, "_processes", {}).keys()):
+                try:
+                    svc.runtime_manager.stop(pid)
+                except Exception:
+                    pass
+
+    app = FastAPI(title="AutoForge AI OS API", lifespan=lifespan)
+    app.state.service = svc
+    app.state.authenticator = auth
+    app.state.broker = broker
+    app.state.web_dir = resolved_web_dir
+
+    @app.middleware("http")
+    async def security_and_csp_middleware(request: Request, call_next: Any) -> Response:
+        # 1. Host header validation (DNS rebinding protection)
+        host_hdr = request.headers.get("host", "")
+        if host_hdr and not _is_allowed_host(host_hdr):
+            return JSONResponse(status_code=403, content={"error": "Forbidden: invalid Host header"})
+
+        # 2. Origin header validation on mutating methods and SSE stream
+        origin_hdr = request.headers.get("origin")
+        if origin_hdr and (
+            request.method in {"POST", "PUT", "PATCH", "DELETE"}
+            or request.url.path == "/api/events/stream"
+        ):
+            if not _is_allowed_origin(origin_hdr):
+                return JSONResponse(status_code=403, content={"error": "Forbidden: untrusted Origin"})
+
+        # 3. Request body size limit (10 MB)
+        content_len = request.headers.get("content-length")
+        if content_len:
+            try:
+                if int(content_len) > MAX_REQUEST_BODY_BYTES:
+                    return JSONResponse(status_code=413, content={"error": "Payload Too Large (max 10 MB)"})
+            except ValueError:
+                return JSONResponse(status_code=400, content={"error": "Invalid Content-Length"})
+
+        response = await call_next(request)
+
+        # Remove any wildcard CORS and enforce strict 11-directive CSP on HTML responses
+        if "access-control-allow-origin" in response.headers:
+            del response.headers["access-control-allow-origin"]
+        content_type = response.headers.get("content-type", "")
+        if "text/html" in content_type or request.url.path == "/":
+            req_port = port or (request.url.port or 8787)
+            response.headers["Content-Security-Policy"] = _build_csp_header(req_port)
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+        return response
+
+    def _authenticate(request: Request) -> AuthenticatedCaller:
+        return auth.authenticate(request.headers)
+
+    def _auth_project(caller: AuthenticatedCaller, project_id: Optional[str]) -> None:
+        auth.authorize_project(caller, project_id)
+
+    def _error_response(exc: Exception) -> JSONResponse:
+        if isinstance(exc, ApiAuthError):
+            return JSONResponse(status_code=exc.status, content={"error": redact_secrets(exc.message)})
+        if isinstance(exc, KeyError):
+            return JSONResponse(status_code=404, content={"error": redact_secrets(str(exc))})
+        if isinstance(exc, FileNotFoundError):
+            return JSONResponse(status_code=404, content={"error": redact_secrets(str(exc))})
+        if isinstance(exc, ValueError):
+            return JSONResponse(status_code=400, content={"error": redact_secrets(str(exc))})
+        return JSONResponse(status_code=500, content={"error": redact_secrets(str(exc))})
+
+    def _serialize(obj: Any) -> Any:
+        if hasattr(obj, "model_dump"):
+            return obj.model_dump()
+        if isinstance(obj, list):
+            return [_serialize(x) for x in obj]
+        return obj
+
+    async def _run_sync(fn: Any, *args: Any, **kwargs: Any) -> Any:
+        if inspect.iscoroutinefunction(fn):
+            return await fn(*args, **kwargs)
+        res = await asyncio.to_thread(fn, *args, **kwargs)
+        if inspect.isawaitable(res):
+            return await res
+        return res
+
+    # ── Phase 21 Event-Driven, Snapshot, SSE & Control Endpoints ──────────
+
+    @app.get("/api/executions/{execution_id}/snapshot")
+    async def get_execution_snapshot(execution_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            snap = await _run_sync(svc.get_execution_snapshot, execution_id)
+            if snap.get("project_id"):
+                _auth_project(caller, str(snap["project_id"]))
+            return JSONResponse(status_code=200, content=redact_secrets(snap))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/events/stream")
+    async def stream_events(
+        request: Request,
+        execution_id: Optional[str] = Query(default=None),
+        cursor_mode: Optional[str] = Query(default=None),
+        after_cursor: Optional[int] = Query(default=None),
+        after_seq: Optional[int] = Query(default=None),
+    ) -> Response:
+        try:
+            caller = _authenticate(request)
+            if execution_id:
+                entry = svc.task_registry.get(execution_id)
+                if entry is not None:
+                    _auth_project(caller, str(entry.project_uuid))
+        except Exception as exc:
+            return _error_response(exc)
+
+        # Resolve cursor_mode strictly (never silently confuse global vs execution)
+        if after_seq is not None and cursor_mode == "execution":
+            return JSONResponse(
+                status_code=400,
+                content={"error": "after_seq is strictly for global mode; use after_cursor with cursor_mode=execution"},
             )
-            return None
-        try:
-            caller = self.authenticator.authenticate(self.headers)
-        except ApiAuthError as exc:
-            self._send_error_json(HTTPStatus(exc.status), exc.message)
-            return None
-        except Exception:
-            self._send_error_json(HTTPStatus.UNAUTHORIZED, "Authentication failed.")
-            return None
 
-        try:
-            self.authenticator.authorize_project(caller, _extract_project_id(path))
-        except ApiAuthError as exc:
-            self._send_error_json(HTTPStatus(exc.status), exc.message)
-            return None
-        return caller
+        effective_mode = cursor_mode or ("execution" if execution_id else "global")
+        if effective_mode not in {"global", "execution"}:
+            return JSONResponse(status_code=400, content={"error": "cursor_mode must be 'global' or 'execution'"})
+        if effective_mode == "execution" and not execution_id:
+            return JSONResponse(status_code=400, content={"error": "execution_id is required when cursor_mode=execution"})
 
-    def __init__(self, *args, **kwargs):
-        if not self.web_dir:
-            # Set default web_dir to apps/web/public
-            base = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
-            self.web_dir = os.path.join(base, "apps", "web", "public")
-        super().__init__(*args, directory=self.web_dir, **kwargs)
+        cursor_val = 0
+        if after_seq is not None:
+            cursor_val = max(0, int(after_seq))
+        elif after_cursor is not None:
+            cursor_val = max(0, int(after_cursor))
 
-    def _send_json(self, status: HTTPStatus, data: Any) -> None:
-        sanitized = redact_secrets(data)
-        payload = json.dumps(sanitized, indent=2).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
-        self.end_headers()
-        self.wfile.write(payload)
-
-    def _send_error_json(self, status: HTTPStatus, message: str) -> None:
-        self._send_json(status, {"error": message, "status": status.value})
-
-    def do_OPTIONS(self) -> None:
-        self.send_response(HTTPStatus.NO_CONTENT)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS, PUT, DELETE")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-        self.end_headers()
-
-    def do_GET(self) -> None:
-        parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path.rstrip("/")
-        query_params = urllib.parse.parse_qs(parsed.query)
-
-        if not path.startswith("/api"):
-            # Serve static files from web_dir
-            if path == "" or path == "/":
-                self.path = "/index.html"
-            return super().do_GET()
-
-        # SHC-02: authentication gate. Public allowlist is read-only status only.
-        if path not in PUBLIC_API_PATHS and self._authenticate_request(path) is None:
-            return
-
-        try:
-            if path == "/api/system/status":
-                status = self.service.get_system_status()
-                self._send_json(HTTPStatus.OK, status.model_dump())
-
-            elif path == "/api/projects":
-                import asyncio
-                projects = asyncio.run(self.service.list_projects())
-                self._send_json(HTTPStatus.OK, [p.model_dump() for p in projects])
-
-            elif path == "/api/projects/output" or (path.startswith("/api/projects/") and path.endswith("/output")):
-                parts = path.split("/")
-                p_id = parts[3] if len(parts) > 4 else query_params.get("project_id", ["default"])[0]
-                output = self.service.get_project_output(project_id=p_id)
-                self._send_json(HTTPStatus.OK, output.model_dump())
-
-            elif path == "/api/workforce":
-                workers = self.service.list_workforce()
-                self._send_json(HTTPStatus.OK, [w.model_dump() for w in workers])
-
-            elif path == "/api/workflows":
-                summary = self.service.get_workflows_summary()
-                self._send_json(HTTPStatus.OK, summary)
-
-            elif path == "/api/executions":
-                summary = self.service.get_executions_summary()
-                self._send_json(HTTPStatus.OK, summary)
-
-            elif path == "/api/reviews":
-                summary = self.service.get_reviews_summary()
-                self._send_json(HTTPStatus.OK, summary)
-
-            elif path == "/api/artifacts":
-                summary = self.service.get_artifacts_summary()
-                self._send_json(HTTPStatus.OK, summary)
-
-            elif path == "/api/legacy":
-                workspace = self.service.get_legacy_workspace()
-                self._send_json(HTTPStatus.OK, workspace.model_dump())
-
-            elif path == "/api/infrastructure":
-                summary = self.service.get_infrastructure_summary()
-                self._send_json(HTTPStatus.OK, summary)
-
-            elif path == "/api/activity":
-                limit = int(query_params.get("limit", ["50"])[0])
-                worker_id = query_params.get("worker_id", [None])[0]
-                workflow_id = query_params.get("workflow_id", [None])[0]
-                acts = self.service.get_agent_activity(limit=limit, worker_id=worker_id, workflow_id=workflow_id)
-                self._send_json(HTTPStatus.OK, [a.model_dump() for a in acts])
-
-            elif path == "/api/executions/drilldown" or (path.startswith("/api/executions/") and path.endswith("/drilldown")):
-                exec_id = path.split("/")[3] if len(path.split("/")) > 4 else query_params.get("execution_id", ["exec-arch-001"])[0]
-                drilldown = self.service.get_execution_drilldown(execution_id=exec_id)
-                self._send_json(HTTPStatus.OK, drilldown.model_dump())
-
-            elif path == "/api/models":
-                models = self.service.list_models()
-                self._send_json(HTTPStatus.OK, [m.model_dump() for m in models])
-
-            elif path == "/api/nodes":
-                nodes = self.service.list_nodes_detail()
-                self._send_json(HTTPStatus.OK, [n.model_dump() for n in nodes])
-
-            elif path == "/api/knowledge/pipeline":
-                stages = self.service.get_rag_pipeline()
-                self._send_json(HTTPStatus.OK, [s.model_dump() for s in stages])
-
-            elif path == "/api/knowledge/documents":
-                docs = self.service.get_knowledge_documents()
-                self._send_json(HTTPStatus.OK, [d.model_dump() for d in docs])
-
-            elif path == "/api/knowledge/chunks":
-                doc_id = query_params.get("document_id", [None])[0]
-                chunks = self.service.get_knowledge_chunks(document_id=doc_id)
-                self._send_json(HTTPStatus.OK, [c.model_dump() for c in chunks])
-
-            elif path == "/api/knowledge/telemetry":
-                telemetry = self.service.get_knowledge_telemetry()
-                self._send_json(HTTPStatus.OK, telemetry.model_dump())
-
-            elif path == "/api/knowledge/traces":
-                traces = self.service.get_knowledge_worker_traces()
-                self._send_json(HTTPStatus.OK, [t.model_dump() for t in traces])
-
-            elif path == "/api/hitl/approvals":
-                import asyncio
-                approvals = asyncio.run(self.service.list_pending_approvals())
-                self._send_json(HTTPStatus.OK, [a.model_dump() for a in approvals])
-
-            elif path == "/api/observability/dashboards":
-                dashboards = self.service.get_observability_dashboards()
-                self._send_json(HTTPStatus.OK, dashboards)
-
-            elif path == "/api/observability/current-node":
-                cur = self.service.get_current_node()
-                self._send_json(HTTPStatus.OK, cur.model_dump())
-
-            elif path == "/api/observability/node":
-                node_id = query_params.get("node_id", [None])[0]
-                node_obs = self.service.get_node_observability(node_id=node_id)
-                self._send_json(HTTPStatus.OK, node_obs.model_dump())
-
-            elif path == "/api/observability/fleet":
-                fleet_obs = self.service.get_fleet_observability()
-                self._send_json(HTTPStatus.OK, fleet_obs.model_dump())
-
-
-            elif path == "/api/experience":
-                experience = self.service.get_engineering_experience()
-                self._send_json(HTTPStatus.OK, experience)
-
-            elif path == "/api/power-engines/deliveries":
-                delivs = self.service.list_power_engine_deliveries()
-                self._send_json(HTTPStatus.OK, delivs)
-
-            elif path == "/api/self-improvement":
-                si = self.service.get_self_improvement_center()
-                self._send_json(HTTPStatus.OK, si.model_dump())
-
-            elif path == "/api/settings":
-                settings = {
-                    "platform": "AutoForge AI OS",
-                    "mode": self.service._workspace_mode.value,
-                    "default_local_node": "local_m1",
-                    "telemetry_sampling_rate": 1.0,
-                    "governance_mode": "strict_hitl",
-                    "secrets": {"api_key": "sk-autoforge-secret-12345"}, # Will be automatically redacted
-                }
-                self._send_json(HTTPStatus.OK, settings)
-
-            elif path.startswith("/api/projects/") and path.endswith("/runtime"):
-                proj_id = path.split("/")[3]
-                rt = self.service.get_project_app_runtime(proj_id)
-                self._send_json(HTTPStatus.OK, rt)
-
-            elif path.startswith("/api/projects/") and path.endswith("/export"):
-                proj_id = path.split("/")[3]
-                exp = self.service.export_project_archive(proj_id)
-                self._send_json(HTTPStatus.OK, exp)
-
-            elif path.startswith("/api/projects/") and path.endswith("/download"):
-                proj_id = path.split("/")[3]
-                exp = self.service.export_project_archive(proj_id)
-                arch_path = exp.get("absolute_path")
-                if arch_path and os.path.isfile(arch_path):
-                    with open(arch_path, "rb") as f:
-                        file_bytes = f.read()
-                    self.send_response(HTTPStatus.OK)
-                    self.send_header("Content-Type", "application/gzip")
-                    self.send_header("Content-Length", str(len(file_bytes)))
-                    self.send_header("Content-Disposition", f'attachment; filename="{exp["filename"]}"')
-                    self.send_header("Access-Control-Allow-Origin", "*")
-                    self.end_headers()
-                    self.wfile.write(file_bytes)
-                else:
-                    self._send_error_json(HTTPStatus.NOT_FOUND, "Archive file not found.")
-
-            elif path.startswith("/api/projects/") and path.endswith("/download-source"):
-                proj_id = path.split("/")[3]
-                dist_dir = os.path.join(getattr(self.service, "dist_dir", "dist"), proj_id)
-                src_tar = os.path.join(dist_dir, f"autoforge-src-{proj_id}.tar.gz")
-                if os.path.isfile(src_tar):
-                    with open(src_tar, "rb") as f:
-                        file_bytes = f.read()
-                    self.send_response(HTTPStatus.OK)
-                    self.send_header("Content-Type", "application/gzip")
-                    self.send_header("Content-Length", str(len(file_bytes)))
-                    self.send_header("Content-Disposition", f'attachment; filename="autoforge-src-{proj_id}.tar.gz"')
-                    self.send_header("Access-Control-Allow-Origin", "*")
-                    self.end_headers()
-                    self.wfile.write(file_bytes)
-                else:
-                    self._send_error_json(HTTPStatus.NOT_FOUND, "Source archive not found.")
-
-            elif path == "/api/toolchains":
-                toolchains = self.service.toolchain_mgr.discover_toolchains()
-                self._send_json(HTTPStatus.OK, [t.model_dump() for t in toolchains])
-
-            elif path == "/api/auth/me":
-                user = {
-                    "user_id": "operator_admin_01",
-                    "name": "Platform Operator",
-                    "role": "PLATFORM_ADMIN",
-                    "permissions": ["system:read", "system:write", "hitl:approve", "projects:create"],
-                }
-                self._send_json(HTTPStatus.OK, user)
-
-            else:
-                self._send_error_json(HTTPStatus.NOT_FOUND, f"API endpoint '{path}' not found.")
-
-        except Exception as e:
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(e))
-
-    def do_POST(self) -> None:
-        parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path.rstrip("/")
-
-        if not path.startswith("/api"):
-            self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid request.")
-            return
-
-        # SHC-02: every mutating endpoint requires an authenticated caller.
-        body_project = None
-        if self._authenticate_request(path) is None:
-            return
-
-        content_length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(content_length).decode("utf-8") if content_length > 0 else "{}"
-        try:
-            data = json.loads(body) if body else {}
-        except json.JSONDecodeError:
-            self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid JSON body.")
-            return
-
-        try:
-            if path == "/api/system/mode":
-                mode_str = data.get("mode", "GREENFIELD")
+        last_event_id = request.headers.get("last-event-id")
+        if last_event_id:
+            raw_id = last_event_id.strip()
+            if ":" in raw_id:
+                prefix, num_str = raw_id.split(":", 1)
+                expected_prefix = "exec" if effective_mode == "execution" else "global"
+                if prefix != expected_prefix:
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": f"Last-Event-ID prefix '{prefix}' does not match cursor_mode='{effective_mode}'"},
+                    )
                 try:
-                    mode = WorkspaceMode(mode_str)
-                    new_mode = self.service.set_workspace_mode(mode)
-                    self._send_json(HTTPStatus.OK, {"mode": new_mode.value})
+                    cursor_val = max(0, int(num_str))
                 except ValueError:
-                    self._send_error_json(HTTPStatus.BAD_REQUEST, f"Invalid mode '{mode_str}'.")
-
-            elif path == "/api/capabilities/execute":
-                from autoforge_api.models import CapabilityExecutionRequest
-                req_cap = CapabilityExecutionRequest(**data)
-                res = self.service.execute_capability(req_cap)
-                self._send_json(HTTPStatus.OK, res.model_dump())
-
-            elif path == "/api/intent/analyze":
-                from autoforge_api.models import IntentAnalysisRequest
-                req_intent = IntentAnalysisRequest(**data)
-                analysis = self.service.analyze_intent(req_intent)
-                self._send_json(HTTPStatus.OK, analysis.model_dump())
-
-            elif path == "/api/intent/execute":
-                from autoforge_api.models import IntentExecutionRequest
-                req_exec = IntentExecutionRequest(**data)
-                res = self.service.execute_intent_pipeline(req_exec)
-                self._send_json(HTTPStatus.OK, res.model_dump())
-
-            elif path == "/api/intent/approve-stack":
-                from autoforge_api.models import TechStackApprovalRequest
-                req_app = TechStackApprovalRequest(**data)
-                res = self.service.approve_tech_stack(req_app)
-                self._send_json(HTTPStatus.OK, res)
-
-            elif path == "/api/projects":
-                import asyncio
-                name = data.get("name")
-                if not name:
-                    self._send_error_json(HTTPStatus.BAD_REQUEST, "Project name is required.")
-                    return
-                description = data.get("description", "")
-                template = data.get("template", "greenfield")
-                proj = asyncio.run(self.service.create_project(name=name, description=description, template=template))
-                self._send_json(HTTPStatus.CREATED, proj.model_dump())
-
-            elif path == "/api/projects/upload":
-                from autoforge_api.models import ProjectUploadRequest
-                req_up = ProjectUploadRequest(**data)
-                res = self.service.upload_project(req_up)
-                self._send_json(HTTPStatus.CREATED, res.model_dump())
-
-            elif path.startswith("/api/projects/") and (path.endswith("/run") or path.endswith("/launch")):
-                proj_id = path.split("/")[3]
-                res = self.service.launch_project_app(proj_id)
-                self._send_json(HTTPStatus.OK, res)
-
-            elif path.startswith("/api/projects/") and path.endswith("/stop"):
-                proj_id = path.split("/")[3]
-                res = self.service.stop_project_app(proj_id)
-                self._send_json(HTTPStatus.OK, res)
-
-            elif path == "/api/knowledge/query":
-                q = data.get("query", "")
-                top_k = int(data.get("top_k", 5))
-                res = self.service.query_knowledge(q, top_k=top_k)
-                self._send_json(HTTPStatus.OK, res)
-
-            elif path == "/api/power-engines/rag/execute":
-                res = self.service.execute_rag_power_engine(data)
-                self._send_json(HTTPStatus.OK, res)
-
-            elif path == "/api/hitl/approvals":
-                import asyncio
-                action_type = data.get("action_type")
-                resource = data.get("target_resource", "*")
-                requester = data.get("requester", "operator")
-                evidence = data.get("evidence", "Manual trigger")
-                risk = data.get("risk_level", "high")
-                if not action_type:
-                    self._send_error_json(HTTPStatus.BAD_REQUEST, "action_type is required.")
-                    return
-                app = asyncio.run(
-                    self.service.request_consequential_approval(
-                        action_type_str=action_type,
-                        resource=resource,
-                        requester=requester,
-                        evidence=evidence,
-                        risk_level=risk,
-                        metadata=data.get("metadata", {}),
+                    return JSONResponse(status_code=400, content={"error": "Invalid Last-Event-ID cursor"})
+            else:
+                if effective_mode == "execution":
+                    return JSONResponse(
+                        status_code=400,
+                        content={"error": "Execution mode requires 'exec:<n>' Last-Event-ID"},
                     )
-                )
-                self._send_json(HTTPStatus.CREATED, app.model_dump())
-
-            elif path == "/api/hitl/decision":
-                import asyncio
-                app_id = data.get("approval_id")
-                decision = data.get("decision")
-                actor_id = data.get("actor_id", "operator_admin_01")
-                feedback = data.get("feedback", "")
-                if not app_id or not decision:
-                    self._send_error_json(HTTPStatus.BAD_REQUEST, "approval_id and decision are required.")
-                    return
                 try:
-                    res = asyncio.run(
-                        self.service.submit_approval_decision(
-                            approval_id=app_id,
-                            decision=decision,
-                            actor_id=actor_id,
-                            feedback=feedback,
-                        )
-                    )
-                    self._send_json(HTTPStatus.OK, res.model_dump())
-                except PermissionError as pe:
-                    self._send_error_json(HTTPStatus.FORBIDDEN, str(pe))
-                except KeyError as ke:
-                    self._send_error_json(HTTPStatus.NOT_FOUND, str(ke))
-                except ValueError as ve:
-                    self._send_error_json(HTTPStatus.BAD_REQUEST, str(ve))
+                    cursor_val = max(0, int(raw_id))
+                except ValueError:
+                    return JSONResponse(status_code=400, content={"error": "Invalid Last-Event-ID cursor"})
 
-            elif path == "/api/models":
-                from autoforge_api.models import ModelCreateOrUpdateRequest
-                req_model = ModelCreateOrUpdateRequest(**data)
-                created = self.service.create_model(req_model, actor_id=data.get("actor_id", "operator_admin_01"))
-                self._send_json(HTTPStatus.CREATED, created.model_dump())
+        loop = asyncio.get_running_loop()
+        sub = _SseSubscriber(
+            sub_id=f"sse-{id(request)}-{time.monotonic_ns()}",
+            cursor_mode=effective_mode,
+            execution_id=execution_id,
+            loop=loop,
+        )
+        broker.register(sub)
 
-            elif path.startswith("/api/models/") and path.endswith("/status"):
-                parts = path.split("/")
-                m_id = parts[3]
-                status_val = data.get("status", "active")
-                updated = self.service.set_model_status(m_id, status_val, actor_id=data.get("actor_id", "operator_admin_01"))
-                self._send_json(HTTPStatus.OK, updated.model_dump())
+        async def event_generator() -> AsyncIterator[bytes]:
+            try:
+                replay = await _run_sync(
+                    svc.event_store.query_replay,
+                    cursor_mode=effective_mode,
+                    after_cursor=cursor_val,
+                    execution_id=execution_id,
+                )
+                if replay.get("resync_required"):
+                    payload = json.dumps({
+                        "reason": replay.get("reason"),
+                        "min_seq": replay.get("min_seq"),
+                        "max_seq": replay.get("max_seq"),
+                        "snapshot_required": True,
+                    })
+                    yield f"event: resync_required\ndata: {payload}\n\n".encode("utf-8")
+                    return
 
-            elif path == "/api/nodes":
-                from autoforge_api.models import NodeDetailResponse
-                req_node = NodeDetailResponse(**data)
-                created_node = self.service.create_node(req_node, actor_id=data.get("actor_id", "operator_admin_01"))
-                self._send_json(HTTPStatus.CREATED, created_node.model_dump())
+                health = svc.event_store.get_health_status()
+                if health.get("observability_degraded"):
+                    deg_payload = json.dumps({
+                        "observability_degraded": True,
+                        "missing_event_count": health.get("missing_event_count", 0),
+                        "last_persistence_error": health.get("last_persistence_error"),
+                    })
+                    yield f"event: observability_degraded\ndata: {deg_payload}\n\n".encode("utf-8")
 
-            elif path.startswith("/api/nodes/") and path.endswith("/status"):
-                parts = path.split("/")
-                n_id = parts[3]
-                status_val = data.get("status", "online")
-                updated_node = self.service.set_node_status(n_id, status_val, actor_id=data.get("actor_id", "operator_admin_01"))
-                self._send_json(HTTPStatus.OK, updated_node.model_dump())
+                last_sent = cursor_val
+                for env in replay.get("events", []):
+                    c_num = env.exec_seq if effective_mode == "execution" else env.seq
+                    if c_num <= last_sent:
+                        continue
+                    last_sent = c_num
+                    sse_id = f"exec:{c_num}" if effective_mode == "execution" else f"global:{c_num}"
+                    yield f"id: {sse_id}\nevent: ui_event\ndata: {json.dumps(env.to_dict())}\n\n".encode("utf-8")
 
-            else:
-                self._send_error_json(HTTPStatus.NOT_FOUND, f"API POST endpoint '{path}' not found.")
+                while not sub.closed:
+                    if await request.is_disconnected():
+                        break
+                    if sub.overflow_flag or sub.resync_event.is_set():
+                        payload = json.dumps({"reason": "slow_consumer", "snapshot_required": True})
+                        yield f"event: resync_required\ndata: {payload}\n\n".encode("utf-8")
+                        break
 
-        except Exception as e:
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(e))
+                    # Drain any degraded alerts first
+                    while not sub.degraded_queue.empty():
+                        alert = sub.degraded_queue.get_nowait()
+                        yield f"event: observability_degraded\ndata: {json.dumps(alert)}\n\n".encode("utf-8")
 
-    def do_DELETE(self) -> None:
-        parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path.rstrip("/")
+                    try:
+                        env = await asyncio.wait_for(sub.queue.get(), timeout=SSE_KEEPALIVE_SECONDS)
+                    except asyncio.TimeoutError:
+                        yield b": keepalive\n\n"
+                        continue
 
-        if not path.startswith("/api"):
-            self._send_error_json(HTTPStatus.BAD_REQUEST, "Invalid request.")
-            return
+                    if env is None:
+                        break
+                    c_num = env.exec_seq if effective_mode == "execution" else env.seq
+                    if c_num <= last_sent:
+                        continue
+                    last_sent = c_num
+                    sse_id = f"exec:{c_num}" if effective_mode == "execution" else f"global:{c_num}"
+                    yield f"id: {sse_id}\nevent: ui_event\ndata: {json.dumps(env.to_dict())}\n\n".encode("utf-8")
+            finally:
+                broker.unregister(sub.sub_id)
 
-        # SHC-02: deletions require an authenticated caller.
-        if self._authenticate_request(path) is None:
-            return
+        return StreamingResponse(
+            event_generator(),
+            media_type="text/event-stream; charset=utf-8",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
+    @app.post("/api/executions/{execution_id}/cancel")
+    async def cancel_execution(execution_id: str, request: Request) -> Response:
         try:
-            if path.startswith("/api/models/"):
-                parts = path.split("/")
-                m_id = parts[3]
-                self.service.delete_model(m_id)
-                self._send_json(HTTPStatus.OK, {"status": "deleted", "model_id": m_id})
+            caller = _authenticate(request)
+            entry = svc.task_registry.get(execution_id) or svc.task_registry.get_by_project(execution_id)
+            if entry is not None:
+                _auth_project(caller, str(entry.project_uuid))
+            body = await _read_json_optional(request)
+            reason = str(body.get("reason") or "Cancelled by user")
+            result = await svc.cancel_execution_async(execution_id, reason=reason)
+            return JSONResponse(status_code=200, content=redact_secrets(result))
+        except Exception as exc:
+            return _error_response(exc)
 
-            elif path.startswith("/api/nodes/"):
-                parts = path.split("/")
-                n_id = parts[3]
-                self.service.delete_node(n_id)
-                self._send_json(HTTPStatus.OK, {"status": "deleted", "node_id": n_id})
+    @app.post("/api/executions/{execution_id}/pause")
+    async def pause_execution(execution_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            entry = svc.task_registry.get(execution_id) or svc.task_registry.get_by_project(execution_id)
+            if entry is not None:
+                _auth_project(caller, str(entry.project_uuid))
+            result = await svc.pause_execution_async(execution_id)
+            return JSONResponse(status_code=200, content=redact_secrets(result))
+        except Exception as exc:
+            return _error_response(exc)
 
-            else:
-                self._send_error_json(HTTPStatus.NOT_FOUND, f"API DELETE endpoint '{path}' not found.")
+    @app.post("/api/executions/{execution_id}/resume")
+    async def resume_execution(execution_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            entry = svc.task_registry.get(execution_id) or svc.task_registry.get_by_project(execution_id)
+            if entry is not None:
+                _auth_project(caller, str(entry.project_uuid))
+            result = await svc.resume_execution_async(execution_id)
+            return JSONResponse(status_code=200, content=redact_secrets(result))
+        except Exception as exc:
+            return _error_response(exc)
 
-        except Exception as e:
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, str(e))
+    @app.get("/api/artifacts/{project_id}/content")
+    async def get_artifact_content(
+        project_id: str,
+        request: Request,
+        path: str = Query(...),
+    ) -> Response:
+        """Safe path-confined artifact content delivery (text/plain) for sandboxed srcdoc."""
+        try:
+            caller = _authenticate(request)
+            _auth_project(caller, project_id)
+            clean_pid = os.path.basename(project_id.strip())
+            if not clean_pid or clean_pid != project_id or ".." in project_id:
+                raise ValueError("Invalid project_id")
+            base_dir = os.path.realpath(os.path.join(svc.builds_dir, clean_pid))
+            target_path = os.path.realpath(os.path.join(base_dir, path.lstrip("/")))
+            if not (target_path == base_dir or target_path.startswith(base_dir + os.sep)):
+                return JSONResponse(status_code=403, content={"error": "Path traversal denied"})
+            if not os.path.isfile(target_path):
+                return JSONResponse(status_code=404, content={"error": "Artifact file not found"})
+            content = Path(target_path).read_text(encoding="utf-8", errors="replace")
+            return JSONResponse(
+                status_code=200,
+                content={"project_id": clean_pid, "path": path, "content": content},
+            )
+        except Exception as exc:
+            return _error_response(exc)
 
+    # ── Existing REST Endpoints (Preserved) ───────────────────────────────
+
+    async def _read_json_optional(request: Request) -> Dict[str, Any]:
+        raw = await request.body()
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+            if not isinstance(parsed, dict):
+                raise ValueError("JSON body must be an object")
+            return parsed
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid JSON payload: {exc}") from exc
+
+    @app.get("/api/system/status")
+    async def get_system_status() -> Response:
+        try:
+            res = await _run_sync(svc.get_system_status)
+            data = res.model_dump() if hasattr(res, "model_dump") else dict(res)
+            data["journal_health"] = svc.event_store.get_health_status()
+            return JSONResponse(status_code=200, content=redact_secrets(data))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/projects")
+    async def list_projects(request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            projects = await _run_sync(svc.list_projects)
+            allowed = caller.authorized_projects()
+            if allowed is not None:
+                projects = [p for p in projects if str(getattr(p, "project_id", "")) in allowed]
+            return JSONResponse(
+                status_code=200,
+                content=redact_secrets([p.model_dump() for p in projects]),
+            )
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/projects/{project_id}/output")
+    async def get_project_output(project_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            _auth_project(caller, project_id)
+            res = await _run_sync(svc.get_project_output, project_id)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/projects/{project_id}/runtime")
+    async def get_project_runtime(project_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            _auth_project(caller, project_id)
+            res = await _run_sync(svc.get_project_runtime_status, project_id)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/projects/{project_id}/export")
+    async def export_project(project_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            _auth_project(caller, project_id)
+            res = await _run_sync(svc.export_project_deliverable, project_id)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/projects/{project_id}/download")
+    async def download_project(project_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            _auth_project(caller, project_id)
+            pkg = await _run_sync(svc.get_deliverable_archive_path, project_id)
+            return FileResponse(
+                path=pkg["archive_path"],
+                filename=pkg["filename"],
+                media_type="application/gzip",
+            )
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/projects/{project_id}/download-source")
+    async def download_project_source(project_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            _auth_project(caller, project_id)
+            pkg = await _run_sync(svc.get_source_archive_path, project_id)
+            return FileResponse(
+                path=pkg["archive_path"],
+                filename=pkg["filename"],
+                media_type="application/gzip",
+            )
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/workforce")
+    async def get_workforce(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.list_workforce)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/workflows")
+    async def get_workflows(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_workflows)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/executions")
+    async def get_executions(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_executions)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/executions/drilldown")
+    async def get_execution_drilldown_default(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_execution_drilldown, "latest")
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/executions/{execution_id}/drilldown")
+    async def get_execution_drilldown(execution_id: str, request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_execution_drilldown, execution_id)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/reviews")
+    async def get_reviews(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_reviews)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/artifacts")
+    async def get_artifacts(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_artifacts)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/legacy")
+    async def get_legacy(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_legacy_workspace)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/infrastructure")
+    async def get_infrastructure(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_infrastructure)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/activity")
+    async def get_activity(request: Request, limit: int = Query(default=50)) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_agent_activity, limit)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/models")
+    async def get_models(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.list_models)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/nodes")
+    async def get_nodes(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.list_nodes_detail)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/knowledge/pipeline")
+    async def get_knowledge_pipeline(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_rag_pipeline)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/knowledge/documents")
+    async def get_knowledge_documents(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_knowledge_documents)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/knowledge/chunks")
+    async def get_knowledge_chunks(request: Request, doc_id: Optional[str] = Query(default=None)) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_knowledge_chunks, doc_id)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/knowledge/telemetry")
+    async def get_knowledge_telemetry(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_knowledge_telemetry)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/knowledge/traces")
+    async def get_knowledge_traces(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_knowledge_worker_traces)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/hitl/approvals")
+    async def get_hitl_approvals(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_hitl_approvals)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/observability/dashboards")
+    async def get_obs_dashboards(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_observability_dashboards)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/observability/current-node")
+    async def get_obs_current_node(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_current_node_observability)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/observability/node")
+    async def get_obs_node(request: Request, node_id: Optional[str] = Query(default=None)) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_node_observability, node_id)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/observability/fleet")
+    async def get_obs_fleet(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_fleet_observability)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/experience")
+    async def get_experience(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_experience)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/power-engines/deliveries")
+    async def get_pe_deliveries(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_power_engine_deliveries)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/self-improvement")
+    async def get_self_improvement(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_self_improvement_center)
+            return JSONResponse(status_code=200, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/settings")
+    async def get_settings(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_settings)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/toolchains")
+    async def get_toolchains(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            res = await _run_sync(svc.get_toolchains)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.get("/api/auth/me")
+    async def get_auth_me(request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "subject_id": caller.subject_id,
+                    "method": caller.method,
+                    "is_dev_bypass": caller.is_dev_bypass,
+                    "allowed_projects": sorted(caller.authorized_projects()) if caller.authorized_projects() else None,
+                },
+            )
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/system/mode")
+    async def set_system_mode(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            mode = WorkspaceMode(body.get("mode", "greenfield"))
+            res = await _run_sync(svc.set_workspace_mode, mode)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/capabilities/execute")
+    async def invoke_capability(request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            body = await _read_json_optional(request)
+            if "project_id" in body:
+                _auth_project(caller, str(body["project_id"]))
+            req = CapabilityExecutionRequest(**body)
+            res = await _run_sync(svc.execute_capability, req)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/intent/analyze")
+    async def analyze_intent(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            req = IntentAnalysisRequest(**body)
+            res = await _run_sync(svc.analyze_intent, req)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/intent/execute")
+    async def execute_intent(request: Request, wait: bool = Query(default=False)) -> Response:
+        try:
+            caller = _authenticate(request)
+            body = await _read_json_optional(request)
+            ctx_proj = (body.get("context") or {}).get("project_id")
+            if ctx_proj:
+                _auth_project(caller, str(ctx_proj))
+            req = IntentExecutionRequest(**body)
+            if wait:
+                res = await svc.execute_intent_pipeline_async(req)
+                return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+            accepted = await svc.start_intent_execution_async(req)
+            return JSONResponse(status_code=202, content=redact_secrets(accepted))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/intent/approve-stack")
+    async def approve_stack(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            res = await _run_sync(svc.approve_tech_stack, body.get("approval_id", ""))
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/projects")
+    async def create_project(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            req = ProjectCreateRequest(**body)
+            res = await _run_sync(svc.create_project, req)
+            return JSONResponse(status_code=201, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/projects/upload")
+    async def upload_project(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            req = ProjectUploadRequest(**body)
+            res = await _run_sync(svc.upload_project, req)
+            return JSONResponse(status_code=201, content=redact_secrets(_serialize(res)))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/projects/{project_id}/run")
+    @app.post("/api/projects/{project_id}/launch")
+    async def launch_project(project_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            _auth_project(caller, project_id)
+            res = await _run_sync(svc.launch_project_runtime, project_id)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/projects/{project_id}/stop")
+    async def stop_project(project_id: str, request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            _auth_project(caller, project_id)
+            res = await _run_sync(svc.stop_project_runtime, project_id)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/knowledge/query")
+    async def query_knowledge(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            res = await _run_sync(svc.query_knowledge, body.get("query", ""), body.get("top_k", 5))
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/power-engines/rag/execute")
+    async def execute_rag(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            res = await _run_sync(svc.execute_rag_engine, body)
+            return JSONResponse(status_code=200, content=redact_secrets(res))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/hitl/approvals")
+    async def submit_hitl_approval(request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            body = await _read_json_optional(request)
+            if "project_id" in body:
+                _auth_project(caller, str(body["project_id"]))
+            req = HITLDecisionRequest(**body)
+            res = await _run_sync(svc.submit_hitl_decision, req)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/hitl/decision")
+    async def submit_hitl_decision_alias(request: Request) -> Response:
+        try:
+            caller = _authenticate(request)
+            body = await _read_json_optional(request)
+            if "project_id" in body:
+                _auth_project(caller, str(body["project_id"]))
+            decision_raw = str(body.get("decision") or "").lower()
+            approved = bool(body.get("approved")) if "approved" in body else (decision_raw == "approve")
+            req = HITLDecisionRequest(
+                approval_id=str(body.get("approval_id") or ""),
+                approved=approved,
+                reason=str(body.get("reason") or ""),
+            )
+            res = await _run_sync(svc.submit_hitl_decision, req)
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/models")
+    async def register_model(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            req = ModelCreateOrUpdateRequest(**body)
+            res = await _run_sync(svc.register_model, req)
+            return JSONResponse(status_code=201, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/models/{model_id}/status")
+    async def set_model_status(model_id: str, request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            res = await _run_sync(svc.toggle_model_status, model_id, body.get("status", "ONLINE"))
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/nodes")
+    async def register_node(request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            req = NodeCreateOrUpdateRequest(**body)
+            res = await _run_sync(svc.register_node, req)
+            return JSONResponse(status_code=201, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.post("/api/nodes/{node_id}/status")
+    async def set_node_status(node_id: str, request: Request) -> Response:
+        try:
+            _authenticate(request)
+            body = await _read_json_optional(request)
+            res = await _run_sync(svc.toggle_node_status, node_id, body.get("status", "ONLINE"))
+            return JSONResponse(status_code=200, content=redact_secrets(res.model_dump()))
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.delete("/api/models/{model_id}")
+    async def delete_model(model_id: str, request: Request) -> Response:
+        try:
+            _authenticate(request)
+            await _run_sync(svc.delete_model, model_id)
+            return JSONResponse(status_code=200, content={"status": "deleted", "model_id": model_id})
+        except Exception as exc:
+            return _error_response(exc)
+
+    @app.delete("/api/nodes/{node_id}")
+    async def delete_node(node_id: str, request: Request) -> Response:
+        try:
+            _authenticate(request)
+            await _run_sync(svc.delete_node, node_id)
+            return JSONResponse(status_code=200, content={"status": "deleted", "node_id": node_id})
+        except Exception as exc:
+            return _error_response(exc)
+
+    # ── Static Frontend Files ─────────────────────────────────────────────
+
+    @app.get("/")
+    async def serve_index() -> Response:
+        index_path = resolved_web_dir / "index.html"
+        if index_path.is_file():
+            return FileResponse(str(index_path), media_type="text/html; charset=utf-8")
+        return PlainTextResponse("AutoForge AI OS API", status_code=200)
+
+    @app.get("/{file_path:path}")
+    async def serve_static(file_path: str) -> Response:
+        if file_path.startswith("api/"):
+            return JSONResponse(status_code=404, content={"error": f"API endpoint '/{file_path}' not found."})
+        base = os.path.realpath(str(resolved_web_dir))
+        candidate = os.path.realpath(os.path.join(base, file_path))
+        if not (candidate == base or candidate.startswith(base + os.sep)):
+            return JSONResponse(status_code=403, content={"error": "Forbidden"})
+        if os.path.isfile(candidate):
+            return FileResponse(candidate)
+        return JSONResponse(status_code=404, content={"error": "Not found"})
+
+    return app
+
+
+class UvicornServerWrapper:
+    """Backward-compatible wrapper around uvicorn.Server for existing test fixtures."""
+
+    def __init__(self, app: FastAPI, host: str, port: int) -> None:
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._sock.bind((host, port))
+        self._sock.listen(128)
+        self.server_address: Tuple[str, int] = (self._sock.getsockname()[0], int(self._sock.getsockname()[1]))
+        config = uvicorn.Config(app, host=self.server_address[0], port=self.server_address[1], log_level="warning")
+        self._server = uvicorn.Server(config)
+
+    def serve_forever(self) -> None:
+        self._server.run(sockets=[self._sock])
+
+    def shutdown(self) -> None:
+        self._server.should_exit = True
+        deadline = time.monotonic() + 3.0
+        while getattr(self._server, "started", False) and not self._server.should_exit and time.monotonic() < deadline:
+            time.sleep(0.02)
+
+    def server_close(self) -> None:
+        self._server.should_exit = True
+        try:
+            self._sock.close()
+        except Exception:
+            pass
+
+
+AutoForgeRequestHandler = UvicornServerWrapper
 
 
 def create_server(
@@ -523,32 +1178,21 @@ def create_server(
     service: Optional[AutoForgeApiService] = None,
     web_dir: Optional[str] = None,
     authenticator: Optional[ApiAuthenticator] = None,
-) -> HTTPServer:
-    """
-    Factory creating a configured HTTPServer instance with AutoForgeRequestHandler.
-
-    SECURITY (SHC-02): an ``ApiAuthenticator`` is now mandatory. When none is
-    supplied one is constructed from the certified ``SecurityPlatform``; if that
-    also fails (e.g. no API key configured and auth not explicitly disabled) the
-    server refuses to start rather than exposing an unauthenticated API.
-    """
-    svc = service or AutoForgeApiService()
-    AutoForgeRequestHandler.service = svc
-    if web_dir:
-        AutoForgeRequestHandler.web_dir = web_dir
-
-    auth = authenticator
-    if auth is None:
-        from autoforge_security.engine import SecurityPlatform
-
-        auth = ApiAuthenticator(security_platform=SecurityPlatform())
-    AutoForgeRequestHandler.authenticator = auth
-
-    return HTTPServer((host, port), AutoForgeRequestHandler)
+) -> UvicornServerWrapper:
+    """Factory creating a Uvicorn-backed server with HTTPServer-compatible lifecycle methods."""
+    app = create_app(
+        service=service,
+        web_dir=web_dir,
+        authenticator=authenticator,
+        host=host,
+        port=port,
+    )
+    return UvicornServerWrapper(app, host=host, port=port)
 
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="AutoForge AI OS Product Experience Server")
     parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind")
     parser.add_argument("--port", type=int, default=8787, help="Port to bind")
@@ -561,8 +1205,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.allow_insecure_dev_auth:
-        import os
-
         os.environ["AUTOFORGE_API_AUTH_DISABLED"] = "1"
         print("WARNING: API authentication DISABLED — local development only.")
 
@@ -573,4 +1215,3 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\nStopping AutoForge server.")
         server.server_close()
-

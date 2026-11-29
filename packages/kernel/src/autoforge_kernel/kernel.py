@@ -333,11 +333,19 @@ class Kernel:
 
         project_id = project.id
 
-        # Generate identifiers
+        # Generate or honor pre-supplied canonical identifiers
+        raw_corr = (request.configuration or {}).get("correlation_id")
         correlation_id = None
+        if raw_corr is not None:
+            try:
+                correlation_id = raw_corr if isinstance(raw_corr, uuid.UUID) else uuid.UUID(str(raw_corr))
+            except (ValueError, TypeError):
+                correlation_id = None
+        execution_id = (request.configuration or {}).get("execution_id")
         workflow_id = None
         if self.identifier_generator:
-            correlation_id = self.identifier_generator.generate_correlation_id()
+            if correlation_id is None:
+                correlation_id = self.identifier_generator.generate_correlation_id()
             workflow_id = self.identifier_generator.generate_workflow_id()
 
         # Create project in state manager
@@ -347,11 +355,19 @@ class Kernel:
         # Track active project
         self.active_projects[project_id] = {
             "project": project,
+            "execution_id": execution_id,
             "correlation_id": correlation_id,
             "workflow_id": workflow_id,
             "status": "created",
             "created_at": datetime.now(timezone.utc),
         }
+
+        created_meta: dict[str, Any] = {
+            "project_name": project.name,
+            "request_text": request.request_text[:100],
+        }
+        if execution_id:
+            created_meta["execution_id"] = str(execution_id)
 
         # Publish project.created event
         await publish_event(
@@ -361,10 +377,7 @@ class Kernel:
             aggregate_id=project_id,
             aggregate_type="Project",
             correlation_id=correlation_id,
-            metadata={
-                "project_name": project.name,
-                "request_text": request.request_text[:100],
-            },
+            metadata=created_meta,
         )
 
         # Coordinate infrastructure at project start per Kernel Specification v1.0 Section 15
@@ -492,6 +505,18 @@ class Kernel:
                 )
 
         # Step 4 & 5: Orchestration -> Execution Engine -> Engineering Loops
+        cancel_token = (request.configuration or {}).get("cancellation_token")
+        if cancel_token is not None and getattr(cancel_token, "is_cancelled", lambda: False)():
+            if hasattr(cancel_token, "acknowledge"):
+                cancel_token.acknowledge()
+            return {
+                "project_id": project_id,
+                "execution_id": execution_id,
+                "correlation_id": correlation_id,
+                "status": "cancelled",
+                "execution_result": {"status": "cancelled", "reason": getattr(cancel_token, "reason", "Cancelled")},
+            }
+
         should_execute = True
         if self.config and "auto_execute" in self.config:
             should_execute = bool(self.config["auto_execute"])

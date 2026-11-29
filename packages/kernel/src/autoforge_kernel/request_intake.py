@@ -141,18 +141,47 @@ class DefaultProjectInitializer(ProjectInitializer):
         Returns:
             Initialized project.
         """
-        # Create project from request
-        project = Project(
-            name=self._extract_project_name(request),
-            description=request.request_text,
-            version="0.1.0",
-            tags=self._extract_tags(request),
-            metadata={
+        # Honor pre-generated project_id when provided by canonical API ingress
+        raw_project_id = (request.configuration or {}).get("project_id")
+        parsed_project_id: uuid.UUID | None = None
+        if raw_project_id is not None:
+            try:
+                parsed_project_id = raw_project_id if isinstance(raw_project_id, uuid.UUID) else uuid.UUID(str(raw_project_id))
+            except (ValueError, TypeError):
+                parsed_project_id = None
+
+        project_kwargs: dict[str, Any] = {
+            "name": self._extract_project_name(request),
+            "description": request.request_text,
+            "version": "0.1.0",
+            "tags": self._extract_tags(request),
+            "metadata": {
                 "user_id": str(request.user_id) if request.user_id else None,
                 "configuration": request.configuration,
                 "original_request": request.request_text,
             },
-        )
+        }
+        if parsed_project_id is not None:
+            project_kwargs["id"] = parsed_project_id
+
+        # Create project from request
+        project = Project(**project_kwargs)
+
+        raw_corr_id = (request.configuration or {}).get("correlation_id")
+        corr_uuid: uuid.UUID | None = None
+        if raw_corr_id is not None:
+            try:
+                corr_uuid = raw_corr_id if isinstance(raw_corr_id, uuid.UUID) else uuid.UUID(str(raw_corr_id))
+            except (ValueError, TypeError):
+                corr_uuid = None
+
+        exec_id = (request.configuration or {}).get("execution_id")
+        created_meta: dict[str, Any] = {
+            "project_name": project.name,
+            "request_text": request.request_text[:100],
+        }
+        if exec_id:
+            created_meta["execution_id"] = str(exec_id)
 
         # Publish project.created event
         await publish_event(
@@ -161,10 +190,8 @@ class DefaultProjectInitializer(ProjectInitializer):
             event_category=EventCategory.PROJECT,
             aggregate_id=project.id,
             aggregate_type="Project",
-            metadata={
-                "project_name": project.name,
-                "request_text": request.request_text[:100],
-            },
+            correlation_id=corr_uuid,
+            metadata=created_meta,
         )
 
         return project

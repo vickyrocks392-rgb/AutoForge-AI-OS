@@ -234,6 +234,103 @@ class AutoForgeSystem:
         self.runtime.stop(reason)
 
 
+def _parse_uuid_or_none(value: Any) -> uuid.UUID | None:
+    if value is None:
+        return None
+    if isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except (ValueError, TypeError):
+        return None
+
+
+def _lift_engine_or_telemetry_event(payload: dict[str, Any]) -> DomainBaseEvent | None:
+    """Lift PowerEngine dict events, MLX inference telemetry, and tool telemetry into canonical BaseEvents."""
+    telemetry_kind = payload.get("telemetry_kind")
+    if telemetry_kind in {"mlx_inference", "tool_call"}:
+        phase = str(payload.get("phase") or "completed").lower()
+        if telemetry_kind == "mlx_inference":
+            if phase == "started":
+                ev_type, ev_cat = EventType.EXECUTION_STARTED, EventCategory.EXECUTION
+            elif phase == "failed":
+                ev_type, ev_cat = EventType.FAILURE_DETECTED, EventCategory.FAILURE
+            else:
+                ev_type, ev_cat = EventType.EXECUTION_COMPLETED, EventCategory.EXECUTION
+        else:
+            if phase == "started":
+                ev_type, ev_cat = EventType.TASK_STARTED, EventCategory.TASK
+            elif phase == "failed":
+                ev_type, ev_cat = EventType.TASK_FAILED, EventCategory.TASK
+            else:
+                ev_type, ev_cat = EventType.TASK_COMPLETED, EventCategory.TASK
+
+        corr_id = _parse_uuid_or_none(payload.get("correlation_id"))
+        agg_id = _parse_uuid_or_none(payload.get("project_id"))
+        meta = {k: v for k, v in payload.items() if k not in {"prompt", "messages", "raw_prompt", "api_key"}}
+        meta.setdefault("source_subsystem", "AIInfrastructure" if telemetry_kind == "mlx_inference" else "AgentRuntime")
+        return DomainBaseEvent(
+            event_type=ev_type,
+            event_category=ev_cat,
+            correlation_id=corr_id,
+            aggregate_id=agg_id or uuid.UUID(int=0),
+            aggregate_type="Project" if agg_id else "System",
+            metadata=meta,
+        )
+
+    raw_type = str(payload.get("event_type") or "").strip()
+    if not raw_type:
+        return None
+    data = payload.get("data")
+    data_dict = dict(data) if isinstance(data, dict) else {}
+
+    # Exact mapping per Gate 0.1 Freeze §10.1
+    if raw_type == "POWER_ENGINE_STARTED":
+        ev_type, ev_cat = EventType.EXECUTION_STARTED, EventCategory.EXECUTION
+    elif raw_type == "POWER_ENGINE_COMPLETED":
+        ev_type, ev_cat = EventType.EXECUTION_COMPLETED, EventCategory.EXECUTION
+    elif raw_type.startswith("STAGE_") and raw_type.endswith("_STARTED"):
+        ev_type, ev_cat = EventType.TASK_STARTED, EventCategory.TASK
+    elif raw_type.startswith("STAGE_") and raw_type.endswith("_COMPLETED"):
+        ev_type, ev_cat = EventType.TASK_COMPLETED, EventCategory.TASK
+    elif raw_type.startswith("STAGE_") and raw_type.endswith("_FAILED"):
+        ev_type, ev_cat = EventType.TASK_FAILED, EventCategory.TASK
+    elif raw_type == "RISK_DETECTED":
+        ev_type, ev_cat = EventType.FAILURE_DETECTED, EventCategory.FAILURE
+    elif raw_type == "APPROVAL_REQUIRED":
+        ev_type, ev_cat = EventType.APPROVAL_REQUIRED, EventCategory.APPROVAL
+    elif raw_type == "APPROVAL_GRANTED":
+        ev_type, ev_cat = EventType.APPROVAL_DECIDED, EventCategory.APPROVAL
+        data_dict.setdefault("decision", "granted")
+    elif raw_type == "EXECUTION_RESUMED":
+        ev_type, ev_cat = EventType.EXECUTION_RESUMED, EventCategory.EXECUTION
+    elif raw_type == "KNOWLEDGE_INGESTION_COMPLETED":
+        ev_type, ev_cat = EventType.MEMORY_STORED, EventCategory.MEMORY
+    else:
+        # Unknown/unmapped PowerEngine event: preserve original semantics without fabricating meaning
+        ev_type, ev_cat = EventType.SYSTEM_EVENT, EventCategory.SYSTEM_EVENT
+        data_dict = {
+            "telemetry_kind": "unmapped_engine_event",
+            "raw_payload": data_dict,
+        }
+
+    data_dict["original_event_type"] = raw_type
+    data_dict.setdefault("source_subsystem", "PowerEngine")
+    if payload.get("timestamp"):
+        data_dict.setdefault("original_timestamp", payload["timestamp"])
+
+    corr_id = _parse_uuid_or_none(data_dict.get("correlation_id"))
+    agg_id = _parse_uuid_or_none(data_dict.get("project_id"))
+    return DomainBaseEvent(
+        event_type=ev_type,
+        event_category=ev_cat,
+        correlation_id=corr_id,
+        aggregate_id=agg_id or uuid.UUID(int=0),
+        aggregate_type="Project" if agg_id else "System",
+        metadata=data_dict,
+    )
+
+
 def _learning_parameters_from_state(state: Any) -> dict[str, Any]:
     """Project an active learning pointer onto execution parameters.
 
@@ -547,8 +644,19 @@ def build_autoforge_system(
         try:
             if isinstance(payload, DomainBaseEvent):
                 canonical_bus.publish(payload)
+                return
+            if not isinstance(payload, dict):
+                return
+            lifted = _lift_engine_or_telemetry_event(payload)
+            if lifted is not None:
+                canonical_bus.publish(lifted)
         except Exception:  # pragma: no cover - event sink must never break execution
             pass
+
+    # Wire real MLX/OpenAI-compatible provider telemetry onto canonical_bus
+    for _adapter in getattr(ai_infra.executor_registry, "_adapters", {}).values():
+        if hasattr(_adapter, "set_telemetry_sink"):
+            _adapter.set_telemetry_sink(_publish_engine_event)
 
     capability_router = build_default_router(
         event_publisher=_publish_engine_event,

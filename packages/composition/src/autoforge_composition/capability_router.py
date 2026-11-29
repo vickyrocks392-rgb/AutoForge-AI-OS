@@ -170,6 +170,10 @@ def _base_spec_kwargs(
     """
     custom = dict(config.get("custom_parameters") or {})
     custom.setdefault("project_id", project_id)
+    if config.get("execution_id"):
+        custom.setdefault("execution_id", str(config["execution_id"]))
+    if config.get("correlation_id"):
+        custom.setdefault("correlation_id", str(config["correlation_id"]))
     if "archetype" in config:
         custom.setdefault("archetype", config["archetype"])
     if request_text:

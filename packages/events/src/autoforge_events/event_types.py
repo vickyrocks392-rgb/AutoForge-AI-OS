@@ -108,6 +108,9 @@ class EventType(str, Enum):
     PROJECT_FAILED = "project.failed"
     """Project failed."""
 
+    PROJECT_CANCELLING = "project.cancelling"
+    """Project cancellation requested; cleanup in progress."""
+
     PROJECT_CANCELLED = "project.cancelled"
     """Project cancelled."""
 

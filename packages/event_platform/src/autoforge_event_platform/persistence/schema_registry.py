@@ -326,6 +326,7 @@ class SchemaRegistry(IEventSchemaRegistry):
             EventType.PROJECT_COMPLETING: EventCategory.PROJECT,
             EventType.PROJECT_FINISHED: EventCategory.PROJECT,
             EventType.PROJECT_FAILED: EventCategory.PROJECT,
+            EventType.PROJECT_CANCELLING: EventCategory.PROJECT,
             EventType.PROJECT_CANCELLED: EventCategory.PROJECT,
             EventType.PROJECT_ARCHIVED: EventCategory.PROJECT,
             EventType.PROJECT_DELETED: EventCategory.PROJECT,

@@ -85,8 +85,20 @@ class AutoForgeApiService:
         self,
         system: Optional[AutoForgeSystem] = None,
         observability: Optional[ObservabilityPlatform] = None,
+        data_dir: Optional[str] = None,
     ) -> None:
-        self.system = system or build_autoforge_system()
+        from collections import deque, OrderedDict
+        from pathlib import Path
+        from autoforge_api.event_journal import UiEventSequencer, UiEventStore
+
+        resolved_data_dir = data_dir or os.environ.get("AUTOFORGE_DATA_DIR")
+        if system is not None:
+            self.system = system
+        elif resolved_data_dir:
+            self.system = build_autoforge_system(workspace_root=str(resolved_data_dir))
+        else:
+            self.system = build_autoforge_system()
+
         self.observability = observability or ObservabilityPlatform(self.system.event_platform)
         if not self.system.security_platform:
             from autoforge_composition.security_wiring import build_security_platform_from_bus
@@ -98,16 +110,27 @@ class AutoForgeApiService:
         register_workforce_models(self.ai_registry)
         self._workspace_mode = WorkspaceMode.GREENFIELD
         self._pending_approvals: Dict[str, ApprovalRequest] = {}
-        self._agent_activities: List[AgentActivityItem] = []
-        self._executions_drilldown: Dict[str, ExecutionDrilldownResponse] = {}
+        self._agent_activities: Any = deque(maxlen=2000)
+        self._executions_drilldown: Dict[str, ExecutionDrilldownResponse] = OrderedDict()
         self._ingested_documents: List[DocumentIngestResponse] = []
         self._ingested_chunks: List[KnowledgeChunkResponse] = []
-        self._project_outputs: Dict[str, ProjectOutputResponse] = {}
-        self.workspace_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+        self._project_outputs: Dict[str, ProjectOutputResponse] = OrderedDict()
+        if resolved_data_dir:
+            self.workspace_root = os.path.abspath(str(resolved_data_dir))
+        else:
+            self.workspace_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+        self.data_dir = Path(self.workspace_root)
         self.builds_dir = os.path.join(self.workspace_root, "builds")
         self.dist_dir = os.path.join(self.workspace_root, "dist")
         os.makedirs(self.builds_dir, exist_ok=True)
         os.makedirs(self.dist_dir, exist_ok=True)
+
+        self.event_store = UiEventStore(data_dir=self.data_dir)
+        self.event_sequencer = UiEventSequencer(self.system.events, self.event_store)
+        self.event_sequencer.start()
+        from autoforge_api.cancellation import ExecutionTaskRegistry
+        self.task_registry = ExecutionTaskRegistry()
+        self.event_store.set_callbacks(on_critical_failure=self._on_critical_journal_failure)
         from autoforge_api.toolchain import PackagingToolchainManager, ProjectSandboxManager
         self.toolchain_mgr = PackagingToolchainManager()
         self.sandbox_mgr = ProjectSandboxManager(workspace_root=self.workspace_root)
@@ -2030,6 +2053,364 @@ class AutoForgeApiService:
             "status": "recorded",
         }
 
+    def _on_critical_journal_failure(self, execution_id: Optional[str], reason: str) -> None:
+        """Block execution progression at the next safe checkpoint on critical persistence failure."""
+        if execution_id:
+            entry = self.task_registry.get(execution_id)
+            if entry is not None:
+                entry.token.cancel(f"critical_journal_failure: {reason}")
+        else:
+            for eid in self.task_registry.active_execution_ids():
+                entry = self.task_registry.get(eid)
+                if entry is not None:
+                    entry.token.cancel(f"critical_journal_failure: {reason}")
+
+    def get_execution_snapshot(self, execution_id: str) -> Dict[str, Any]:
+        """Reconstruct ExecutionSnapshot exclusively from UiEventStore under WAL BEGIN DEFERRED."""
+        from autoforge_api.projection import ExecutionSnapshotBuilder
+
+        self.event_store.flush(timeout=0.5)
+        w_seq, w_exec, min_seq, min_exec, envelopes, incomplete = self.event_store.read_snapshot_events(execution_id)
+        health = self.event_store.get_health_status()
+        return ExecutionSnapshotBuilder.fold(
+            envelopes,
+            execution_id=execution_id,
+            snapshot_seq=w_seq,
+            snapshot_exec_seq=w_exec,
+            min_available_seq=min_seq,
+            min_available_exec_seq=min_exec,
+            observability_degraded=bool(health.get("observability_degraded")),
+            incomplete_history=incomplete,
+        )
+
+    async def start_intent_execution_async(self, req: IntentExecutionRequest) -> Dict[str, Any]:
+        """Accept an intent execution request asynchronously and return 202 payload immediately."""
+        import asyncio
+        import uuid
+        from autoforge_api.cancellation import CancellationToken
+
+        exec_id = f"exec-int-{uuid.uuid4().hex[:8]}"
+        project_uuid = uuid.uuid4()
+        correlation_uuid = uuid.uuid4()
+        proj_id = str(project_uuid)
+        corr_id = str(correlation_uuid)
+
+        loop = asyncio.get_running_loop()
+        token = CancellationToken(execution_id=exec_id, project_id=proj_id, loop=loop)
+        self.task_registry.register(exec_id, project_uuid, correlation_uuid, token)
+        self.event_store.register_execution(exec_id, proj_id, corr_id)
+        initial_seq = self.event_store.max_seq()
+
+        task = loop.create_task(
+            self.execute_intent_pipeline_async(
+                req,
+                execution_id=exec_id,
+                project_uuid=project_uuid,
+                correlation_uuid=correlation_uuid,
+                cancellation_token=token,
+            )
+        )
+        self.task_registry.set_task(exec_id, task)
+        return {
+            "execution_id": exec_id,
+            "project_id": proj_id,
+            "correlation_id": corr_id,
+            "initial_seq": initial_seq,
+            "status": "ACCEPTED",
+        }
+
+    async def execute_intent_pipeline_async(
+        self,
+        req: IntentExecutionRequest,
+        *,
+        execution_id: Optional[str] = None,
+        project_uuid: Optional[Any] = None,
+        correlation_uuid: Optional[Any] = None,
+        cancellation_token: Optional[Any] = None,
+    ) -> IntentExecutionResponse:
+        """Native async execution path running directly on Uvicorn's main event loop."""
+        import asyncio
+        import uuid
+        import time
+        from autoforge_api.cancellation import (
+            CancellationToken,
+            reset_active_cancellation_token,
+            set_active_cancellation_token,
+        )
+        from autoforge_events.base import BaseEvent as DomainBaseEvent
+        from autoforge_events.event_types import EventCategory, EventType
+        from autoforge_kernel.interfaces import Request
+
+        exec_id = execution_id or f"exec-int-{uuid.uuid4().hex[:8]}"
+        p_uuid = project_uuid or uuid.uuid4()
+        c_uuid = correlation_uuid or uuid.uuid4()
+        proj_id = str(p_uuid)
+        corr_id = str(c_uuid)
+        loop = asyncio.get_running_loop()
+        token = cancellation_token or CancellationToken(execution_id=exec_id, project_id=proj_id, loop=loop)
+        if self.task_registry.get(exec_id) is None:
+            self.task_registry.register(exec_id, p_uuid, c_uuid, token)
+        self.event_store.register_execution(exec_id, proj_id, corr_id)
+
+        ctx_tok = set_active_cancellation_token(token)
+        try:
+            if token.is_cancelled():
+                token.acknowledge()
+                return IntentExecutionResponse(
+                    execution_id=exec_id,
+                    project_id=proj_id,
+                    project_name=f"AutoForge Build: {req.prompt[:40]}",
+                    status="CANCELLED",
+                    stages=[],
+                    activities=[],
+                    summary=f"Cancelled before execution: {token.reason}",
+                    artifacts=[],
+                    output_preview={"status": "CANCELLED"},
+                )
+
+            if not req.stages:
+                analysis = await asyncio.to_thread(
+                    self.analyze_intent, IntentAnalysisRequest(prompt=req.prompt, context=req.context)
+                )
+                stages = analysis.shortest_path_stages
+            else:
+                stages = req.stages
+
+            config: Dict[str, Any] = {
+                "environment": "production",
+                "execute": True,
+                "stages": [s.model_dump() for s in stages] if stages else None,
+                "execution_id": exec_id,
+                "project_id": proj_id,
+                "correlation_id": corr_id,
+                "cancellation_token": token,
+                "customer_ingress_timestamp": time.perf_counter(),
+            }
+            if req.context:
+                config.update(req.context)
+
+            from autoforge_composition.capability_router import normalize_capability
+            declared_cap = config.get("capability") or req.intent_type
+            norm_cap = normalize_capability(declared_cap)
+            if norm_cap:
+                config["capability"] = norm_cap
+
+            kernel_req = Request(
+                user_id=uuid.uuid4(),
+                request_text=req.prompt,
+                configuration=config,
+            )
+
+            kernel_res = await self.system.kernel.submit_request(kernel_req)
+
+            if token.is_cancelled():
+                token.acknowledge()
+                return IntentExecutionResponse(
+                    execution_id=exec_id,
+                    project_id=proj_id,
+                    project_name=f"AutoForge Build: {req.prompt[:40]}",
+                    status="CANCELLED",
+                    stages=[],
+                    activities=[],
+                    summary=f"Execution cancelled: {token.reason}",
+                    artifacts=[],
+                    output_preview={"status": "CANCELLED"},
+                )
+
+            # Emit terminal PROJECT_FINISHED if kernel completed without failure
+            k_status = str((kernel_res or {}).get("status") or "completed").upper()
+            final_ev = EventType.PROJECT_FINISHED if k_status != "FAILED" else EventType.PROJECT_FAILED
+            try:
+                self.system.events.publish(
+                    DomainBaseEvent(
+                        event_type=final_ev,
+                        event_category=EventCategory.PROJECT,
+                        aggregate_id=p_uuid,
+                        aggregate_type="Project",
+                        correlation_id=c_uuid,
+                        metadata={"execution_id": exec_id, "project_id": proj_id, "outcome": k_status},
+                    )
+                )
+            except Exception:
+                pass
+
+            return IntentExecutionResponse(
+                execution_id=exec_id,
+                project_id=proj_id,
+                project_name=f"AutoForge Build: {req.prompt[:40]}",
+                status="COMPLETED" if k_status != "FAILED" else "FAILED",
+                stages=[],
+                activities=[],
+                summary=f"Execution {k_status.lower()}",
+                artifacts=[],
+                output_preview={"status": k_status, "execution_id": exec_id, "project_id": proj_id},
+            )
+        except asyncio.CancelledError:
+            token.acknowledge()
+            return IntentExecutionResponse(
+                execution_id=exec_id,
+                project_id=proj_id,
+                project_name=f"AutoForge Build: {req.prompt[:40]}",
+                status="CANCELLED",
+                stages=[],
+                activities=[],
+                summary="Execution cancelled (emergency fallback)",
+                artifacts=[],
+                output_preview={"status": "CANCELLED"},
+            )
+        except Exception as exc:
+            try:
+                self.system.events.publish(
+                    DomainBaseEvent(
+                        event_type=EventType.PROJECT_FAILED,
+                        event_category=EventCategory.PROJECT,
+                        aggregate_id=p_uuid,
+                        aggregate_type="Project",
+                        correlation_id=c_uuid,
+                        metadata={"execution_id": exec_id, "project_id": proj_id, "error": str(exc)},
+                    )
+                )
+            except Exception:
+                pass
+            return IntentExecutionResponse(
+                execution_id=exec_id,
+                project_id=proj_id,
+                project_name=f"AutoForge Build: {req.prompt[:40]}",
+                status="FAILED",
+                stages=[],
+                activities=[],
+                summary=f"Execution failed: {exc}",
+                artifacts=[],
+                output_preview={"status": "FAILED", "error": str(exc)},
+            )
+        finally:
+            reset_active_cancellation_token(ctx_tok)
+
+    async def cancel_execution_async(
+        self,
+        execution_id: str,
+        reason: str = "Cancelled by user",
+        cooperative_timeout: float = 10.0,
+    ) -> Dict[str, Any]:
+        """Cooperative cancellation with CANCELLING -> cleanup -> CANCELLED/FAILED enforcement."""
+        import asyncio
+        from autoforge_events.base import BaseEvent as DomainBaseEvent
+        from autoforge_events.event_types import EventCategory, EventType
+
+        entry = self.task_registry.get(execution_id) or self.task_registry.get_by_project(execution_id)
+        if entry is None:
+            raise KeyError(f"Execution '{execution_id}' not found")
+
+        token = entry.token
+        first_request = token.cancel(reason)
+        if first_request:
+            try:
+                self.system.events.publish(
+                    DomainBaseEvent(
+                        event_type=EventType.PROJECT_CANCELLING,
+                        event_category=EventCategory.PROJECT,
+                        aggregate_id=entry.project_uuid,
+                        aggregate_type="Project",
+                        correlation_id=entry.correlation_uuid,
+                        metadata={
+                            "execution_id": entry.execution_id,
+                            "project_id": str(entry.project_uuid),
+                            "reason": reason,
+                        },
+                    )
+                )
+            except Exception:
+                pass
+
+        # Wait for cooperative exit up to cooperative_timeout, then emergency Task.cancel() fallback
+        if entry.task is not None and not entry.task.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(entry.task), timeout=cooperative_timeout)
+            except asyncio.TimeoutError:
+                entry.task.cancel()
+                try:
+                    await asyncio.wait_for(entry.task, timeout=2.0)
+                except (asyncio.TimeoutError, asyncio.CancelledError, Exception):
+                    pass
+            except (asyncio.CancelledError, Exception):
+                pass
+
+        # Terminate owned subprocesses and clean up .staging
+        cleanup_err = await asyncio.to_thread(
+            self.task_registry.terminate_owned_subprocesses, entry.execution_id, 3.0
+        )
+        if cleanup_err:
+            token.mark_cleanup_failed(cleanup_err)
+            try:
+                self.system.events.publish(
+                    DomainBaseEvent(
+                        event_type=EventType.PROJECT_FAILED,
+                        event_category=EventCategory.PROJECT,
+                        aggregate_id=entry.project_uuid,
+                        aggregate_type="Project",
+                        correlation_id=entry.correlation_uuid,
+                        metadata={
+                            "execution_id": entry.execution_id,
+                            "project_id": str(entry.project_uuid),
+                            "cancellation_cleanup_failed": True,
+                            "error": cleanup_err,
+                        },
+                    )
+                )
+            except Exception:
+                pass
+            return {
+                "execution_id": entry.execution_id,
+                "project_id": str(entry.project_uuid),
+                "status": "FAILED",
+                "cancellation_cleanup_failed": True,
+                "error": cleanup_err,
+            }
+
+        if token.state != "CANCELLED":
+            try:
+                await self.system.kernel.cancel(entry.project_uuid, reason)
+            except Exception:
+                try:
+                    self.system.events.publish(
+                        DomainBaseEvent(
+                            event_type=EventType.PROJECT_CANCELLED,
+                            event_category=EventCategory.PROJECT,
+                            aggregate_id=entry.project_uuid,
+                            aggregate_type="Project",
+                            correlation_id=entry.correlation_uuid,
+                            metadata={
+                                "execution_id": entry.execution_id,
+                                "project_id": str(entry.project_uuid),
+                                "reason": reason,
+                            },
+                        )
+                    )
+                except Exception:
+                    pass
+            token.mark_cancelled()
+
+        return {
+            "execution_id": entry.execution_id,
+            "project_id": str(entry.project_uuid),
+            "status": "CANCELLED",
+            "reason": token.reason,
+        }
+
+    async def pause_execution_async(self, execution_id: str) -> Dict[str, Any]:
+        entry = self.task_registry.get(execution_id) or self.task_registry.get_by_project(execution_id)
+        if entry is None:
+            raise KeyError(f"Execution '{execution_id}' not found")
+        await self.system.kernel.pause(entry.project_uuid)
+        return {"execution_id": entry.execution_id, "project_id": str(entry.project_uuid), "status": "PAUSED"}
+
+    async def resume_execution_async(self, execution_id: str) -> Dict[str, Any]:
+        entry = self.task_registry.get(execution_id) or self.task_registry.get_by_project(execution_id)
+        if entry is None:
+            raise KeyError(f"Execution '{execution_id}' not found")
+        await self.system.kernel.resume(entry.project_uuid)
+        return {"execution_id": entry.execution_id, "project_id": str(entry.project_uuid), "status": "RESUMED"}
+
     def execute_intent_pipeline(self, req: IntentExecutionRequest) -> IntentExecutionResponse:
         import uuid
         import datetime
@@ -2045,9 +2426,13 @@ class AutoForgeApiService:
         from autoforge_api.generator import generate_default_app
 
         customer_ingress_timestamp = time.perf_counter()
-        exec_id = f"exec-int-{str(uuid.uuid4())[:8]}"
-        proj_id = f"proj-{str(uuid.uuid4())[:8]}"
-        trace_id = f"trace-{str(uuid.uuid4())[:8]}"
+        exec_id = f"exec-int-{uuid.uuid4().hex[:8]}"
+        project_uuid = uuid.uuid4()
+        proj_id = str(project_uuid)
+        correlation_uuid = uuid.uuid4()
+        corr_id = str(correlation_uuid)
+        trace_id = corr_id
+        self.event_store.register_execution(exec_id, proj_id, corr_id)
 
         # Analyze first to get authoritative shortest path if stages not supplied
         if not req.stages:
@@ -2062,70 +2447,17 @@ class AutoForgeApiService:
 
         now_dt = datetime.datetime.now(datetime.timezone.utc)
         now_str = now_dt.isoformat()
-
         activities: List[AgentActivityItem] = []
         artifacts: List[Dict[str, Any]] = []
 
-        # 1. Understanding & Shortest Path Scoping
-        act_understand = AgentActivityItem(
-            event_id=f"act-{exec_id[:8]}-1",
-            timestamp=now_str,
-            worker_id="worker_analyst_01",
-            worker_type="RequirementsAnalyst",
-            workflow_id=f"wf-{proj_id}",
-            task_id="task-understand-01",
-            event_type="intent_scoped",
-            summary=f"Scoped application requirements for '{req.prompt[:60]}...'",
-            model_id="qwen2.5-coder-7b",
-            provider_id="local-m1",
-            node_id="local_m1",
-            status="completed",
-            trace_id=trace_id,
-        )
-        activities.append(act_understand)
-
-        # 2. Planning (Real LLM or Supplied Plan)
-        plan_stage_skipped = any(s.stage_id == "planning" and s.status == StageExecutionStatus.SKIPPED for s in (stages or []))
-        if not plan_stage_skipped:
-            plan_text = f"Architecture Specification for '{req.prompt}': Modular Python component with isolated domain logic and comprehensive unit test coverage."
-            act_plan = AgentActivityItem(
-                event_id=f"act-{exec_id[:8]}-2",
-                timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                worker_id="worker_architect_01",
-                worker_type="SoftwareArchitect",
-                workflow_id=f"wf-{proj_id}",
-                task_id="task-plan-01",
-                event_type="plan_generated",
-                summary="Formulated architectural specification, component interfaces, and dependency DAG.",
-                model_id="qwen2.5-coder-7b",
-                provider_id="local-m1",
-                node_id="local_m1",
-                status="completed",
-                trace_id=trace_id,
-            )
-            activities.append(act_plan)
-            artifacts.append({
-                "artifact_id": f"art-plan-{proj_id[:6]}",
-                "name": "Architecture Decomposition & Plan",
-                "type": "Architecture Specification",
-                "epistemic_provenance": "FACT (100%)",
-                "summary": plan_text,
-            })
-        else:
-            plan_text = "Technical plan supplied directly by user specifications."
-
-        # 3. Canonical Kernel & O-2 Convergence Execution Path
-        #
-        # Translates API request to canonical Kernel Request and dispatches
-        # through self.system.kernel.submit_request.
-        # This executes the canonical flow:
-        #   Kernel -> Intent -> Strategic -> Workflow -> O-2 DefaultOrchestrationEngine
-        #   -> Engineering Lifecycle -> Capability Router / Worker
+        # Canonical Kernel & O-2 Convergence Execution Path (zero synthetic activities)
         config: Dict[str, Any] = {
             "environment": "production",
             "execute": True,
             "stages": [s.model_dump() for s in stages] if stages else None,
+            "execution_id": exec_id,
             "project_id": proj_id,
+            "correlation_id": corr_id,
             "customer_ingress_timestamp": customer_ingress_timestamp,
         }
         if req.context:
@@ -2662,6 +2994,35 @@ class AutoForgeApiService:
             states=["Idle", "Inputting", "Evaluating", "Displaying Result", "Error (Division by zero / syntax)"],
             responsive_behavior="Adaptive centered viewport card with responsive button scaling.",
         )
+
+        # Populate real canonical activities from UiEventStore (zero synthetic act_understand/act_plan)
+        try:
+            self.event_store.flush(timeout=1.0)
+            _, _, _, _, journaled_envelopes, _ = self.event_store.read_snapshot_events(exec_id)
+            seen_act_ids = {a.event_id for a in activities}
+            for env in journaled_envelopes:
+                if env.event_id in seen_act_ids:
+                    continue
+                activities.append(
+                    AgentActivityItem(
+                        event_id=env.event_id,
+                        timestamp=env.occurred_at,
+                        worker_id=str(env.payload.get("worker_id") or env.source_subsystem),
+                        worker_type=str(env.payload.get("worker_type") or env.source_subsystem),
+                        workflow_id=f"wf-{proj_id}",
+                        task_id=str(env.payload.get("task_id") or env.payload.get("stage") or env.event_type),
+                        event_type=env.event_type,
+                        summary=str(env.payload.get("summary") or f"{env.event_type} ({env.source_subsystem})"),
+                        model_id=env.payload.get("model"),
+                        provider_id=env.payload.get("provider_id"),
+                        node_id=env.payload.get("endpoint"),
+                        status=str(env.payload.get("outcome") or "recorded"),
+                        trace_id=corr_id,
+                    )
+                )
+                seen_act_ids.add(env.event_id)
+        except Exception:
+            pass
 
         total_build_time = round(time.time() - start_total_time, 3)
         build_metrics = BuildMetricsInfo(

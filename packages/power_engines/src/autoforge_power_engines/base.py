@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import uuid
 import logging
+import contextvars
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from enum import Enum
@@ -75,6 +76,7 @@ class PowerEngineContext(BaseModel):
     """Runtime context for an active Power Engine execution."""
     execution_id: str = Field(default_factory=lambda: f"pe-exec-{uuid.uuid4().hex[:8]}")
     project_id: str
+    correlation_id: Optional[str] = None
     delivery_id: str = Field(default_factory=lambda: f"delivery-{uuid.uuid4().hex[:8]}")
     specification: CustomerProjectSpecification
     output_root: Path
@@ -100,6 +102,11 @@ class PowerEngineResult(BaseModel):
     error_message: Optional[str] = None
 
 
+_ACTIVE_PE_CONTEXT: contextvars.ContextVar[Optional[PowerEngineContext]] = contextvars.ContextVar(
+    "_ACTIVE_PE_CONTEXT", default=None
+)
+
+
 class PowerEngine(ABC):
     """
     Abstract Base Class for all AutoForge commercial Power Engines.
@@ -115,10 +122,21 @@ class PowerEngine(ABC):
         self.risk_evaluator = risk_evaluator or PowerEngineRiskEvaluator()
 
     def _emit_event(self, event_type: str, payload: Dict[str, Any]) -> None:
-        logger.info(f"PowerEngine Event [{event_type}]: {payload}")
+        enriched = dict(payload)
+        active_ctx = _ACTIVE_PE_CONTEXT.get()
+        if active_ctx is not None:
+            enriched.setdefault("project_id", active_ctx.project_id)
+            enriched.setdefault("execution_id", active_ctx.execution_id)
+            if active_ctx.correlation_id:
+                enriched.setdefault("correlation_id", active_ctx.correlation_id)
+        logger.info(f"PowerEngine Event [{event_type}]: {enriched}")
         if self.event_sink:
             try:
-                self.event_sink({"event_type": event_type, "timestamp": datetime.now(timezone.utc).isoformat(), "data": payload})
+                self.event_sink({
+                    "event_type": event_type,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "data": enriched,
+                })
             except Exception as e:
                 logger.warning(f"Error in event_sink: {e}")
 
@@ -133,9 +151,13 @@ class PowerEngine(ABC):
             or f"delivery-{uuid.uuid4().hex[:8]}"
         )
         delivery_dir = out_root / sanitized_pid / delivery_id
-        
+        exec_id = custom.get("execution_id") or f"pe-exec-{uuid.uuid4().hex[:8]}"
+        corr_id = custom.get("correlation_id")
+
         ctx = PowerEngineContext(
-            project_id=sanitized_pid,
+            execution_id=str(exec_id),
+            project_id=str(custom.get("project_id") or sanitized_pid),
+            correlation_id=str(corr_id) if corr_id else None,
             delivery_id=delivery_id,
             specification=spec,
             output_root=out_root,
@@ -152,8 +174,20 @@ class PowerEngine(ABC):
         Executes the canonical 11-stage Power Engine lifecycle autonomously.
         """
         ctx = self.create_context(spec)
-        ctx.delivery_dir.mkdir(parents=True, exist_ok=True)
-        self._emit_event("POWER_ENGINE_STARTED", {"project": spec.project_name, "delivery_dir": str(ctx.delivery_dir)})
+        ctx_token = _ACTIVE_PE_CONTEXT.set(ctx)
+        try:
+            ctx.delivery_dir.mkdir(parents=True, exist_ok=True)
+            self._emit_event("POWER_ENGINE_STARTED", {"project": spec.project_name, "delivery_dir": str(ctx.delivery_dir)})
+            return await self._execute_lifecycle_stages(ctx, spec, auto_approve_safe_risks)
+        finally:
+            _ACTIVE_PE_CONTEXT.reset(ctx_token)
+
+    async def _execute_lifecycle_stages(
+        self,
+        ctx: PowerEngineContext,
+        spec: CustomerProjectSpecification,
+        auto_approve_safe_risks: bool,
+    ) -> PowerEngineResult:
 
         stages = [
             (PowerEngineLifecycleStage.INTAKE, self._stage_intake),
@@ -172,6 +206,20 @@ class PowerEngine(ABC):
         repair_cycles = 0
 
         for stage_enum, stage_fn in stages:
+            cancel_tok = (getattr(spec, "custom_parameters", None) or {}).get("cancellation_token")
+            if cancel_tok is not None and getattr(cancel_tok, "is_cancelled", lambda: False)():
+                if hasattr(cancel_tok, "acknowledge"):
+                    cancel_tok.acknowledge()
+                self._emit_event("EXECUTION_CANCELLED", {"stage": stage_enum.value, "reason": getattr(cancel_tok, "reason", "Cancelled")})
+                return PowerEngineResult(
+                    success=False,
+                    execution_id=ctx.execution_id,
+                    project_name=spec.project_name,
+                    delivery_dir=str(ctx.delivery_dir),
+                    stages_executed=[r.stage.value for r in ctx.stage_history],
+                    repair_count=repair_cycles,
+                    error_message=f"Cancelled before stage {stage_enum.value}: {getattr(cancel_tok, 'reason', 'Cancelled')}",
+                )
             ctx.current_stage = stage_enum
             rec = StageExecutionRecord(stage=stage_enum)
             self._emit_event(f"STAGE_{stage_enum.value}_STARTED", {"stage": stage_enum.value, "execution_id": ctx.execution_id})

@@ -1,0 +1,376 @@
+{
+  "fixture_schema_version": 1,
+  "event_schema_version": 1,
+  "projection_version": 1,
+  "fixtures": [
+    {
+      "name": "happy_path_lifecycle",
+      "execution_id": "exec-fix-001",
+      "snapshot_seq": 9,
+      "snapshot_exec_seq": 9,
+      "observability_degraded": false,
+      "incomplete_history": false,
+      "events": [
+        {
+          "schema_version": 1, "seq": 1, "exec_seq": 1, "event_id": "ev-hp-1",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "project.created", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:00:01Z",
+          "payload": {"project_name": "Veloce Billing"}
+        },
+        {
+          "schema_version": 1, "seq": 2, "exec_seq": 2, "event_id": "ev-hp-2",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "project.planning", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:00:02Z",
+          "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 3, "exec_seq": 3, "event_id": "ev-hp-3",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "project.running", "event_category": "project", "source_subsystem": "DefaultOrchestrationEngine",
+          "occurred_at": "2026-11-29T10:00:03Z",
+          "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 4, "exec_seq": 4, "event_id": "ev-hp-4",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "task.started", "event_category": "task", "source_subsystem": "PowerEngine",
+          "occurred_at": "2026-11-29T10:00:04Z",
+          "payload": {"stage": "EXECUTE", "worker_id": "w-backend-1", "worker_type": "CodingWorker"}
+        },
+        {
+          "schema_version": 1, "seq": 5, "exec_seq": 5, "event_id": "ev-hp-5",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "execution.completed", "event_category": "execution", "source_subsystem": "AIInfrastructure",
+          "occurred_at": "2026-11-29T10:00:05Z",
+          "payload": {
+            "telemetry_kind": "mlx_inference", "phase": "completed", "invocation_id": "mlx-111",
+            "model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "endpoint": "http://127.0.0.1:19801/v1", "prompt_tokens": 120, "completion_tokens": 80,
+            "duration_ms": 420.5, "http_status": 200, "outcome": "completed"
+          }
+        },
+        {
+          "schema_version": 1, "seq": 6, "exec_seq": 6, "event_id": "ev-hp-6",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "task.completed", "event_category": "task", "source_subsystem": "AgentRuntime",
+          "occurred_at": "2026-11-29T10:00:06Z",
+          "payload": {
+            "telemetry_kind": "tool_call", "phase": "completed", "tool_name": "write_file",
+            "call_id": "tc-1", "worker_id": "w-backend-1", "duration_ms": 12.1, "status": "completed"
+          }
+        },
+        {
+          "schema_version": 1, "seq": 7, "exec_seq": 7, "event_id": "ev-hp-7",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "task.completed", "event_category": "task", "source_subsystem": "PowerEngine",
+          "occurred_at": "2026-11-29T10:00:07Z",
+          "payload": {"stage": "EXECUTE", "worker_id": "w-backend-1"}
+        },
+        {
+          "schema_version": 1, "seq": 8, "exec_seq": 8, "event_id": "ev-hp-8",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "artifact.created", "event_category": "artifact", "source_subsystem": "ArtifactPackager",
+          "occurred_at": "2026-11-29T10:00:08Z",
+          "payload": {"artifact_id": "art-1", "name": "app.tar.gz", "sha256": "deadbeef"}
+        },
+        {
+          "schema_version": 1, "seq": 9, "exec_seq": 9, "event_id": "ev-hp-9",
+          "execution_id": "exec-fix-001", "project_id": "proj-hp-1", "correlation_id": "corr-hp-1",
+          "event_type": "project.finished", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:00:09Z",
+          "payload": {}
+        }
+      ],
+      "expected": {
+        "status": "FINISHED",
+        "project_id": "proj-hp-1",
+        "correlation_id": "corr-hp-1",
+        "project_name": "Veloce Billing",
+        "stages_count": 1,
+        "mlx_calls_count": 1,
+        "tool_calls_count": 1,
+        "artifacts_count": 1,
+        "errors_count": 0
+      }
+    },
+    {
+      "name": "snapshot_watermark_and_replay",
+      "execution_id": "exec-fix-002",
+      "snapshot_seq": 3,
+      "snapshot_exec_seq": 3,
+      "observability_degraded": false,
+      "incomplete_history": false,
+      "events": [
+        {
+          "schema_version": 1, "seq": 1, "exec_seq": 1, "event_id": "ev-wm-1",
+          "execution_id": "exec-fix-002", "project_id": "proj-wm-1", "correlation_id": "corr-wm-1",
+          "event_type": "project.created", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:01:01Z", "payload": {"project_name": "Watermark Test"}
+        },
+        {
+          "schema_version": 1, "seq": 2, "exec_seq": 2, "event_id": "ev-wm-2",
+          "execution_id": "exec-fix-002", "project_id": "proj-wm-1", "correlation_id": "corr-wm-1",
+          "event_type": "project.running", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:01:02Z", "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 3, "exec_seq": 3, "event_id": "ev-wm-3",
+          "execution_id": "exec-fix-002", "project_id": "proj-wm-1", "correlation_id": "corr-wm-1",
+          "event_type": "project.finished", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:01:03Z", "payload": {}
+        }
+      ],
+      "expected": {
+        "status": "FINISHED",
+        "project_id": "proj-wm-1",
+        "correlation_id": "corr-wm-1",
+        "project_name": "Watermark Test",
+        "stages_count": 0,
+        "mlx_calls_count": 0,
+        "tool_calls_count": 0,
+        "artifacts_count": 0,
+        "errors_count": 0
+      }
+    },
+    {
+      "name": "duplicate_event_suppression",
+      "execution_id": "exec-fix-003",
+      "snapshot_seq": 2,
+      "snapshot_exec_seq": 2,
+      "observability_degraded": false,
+      "incomplete_history": false,
+      "events": [
+        {
+          "schema_version": 1, "seq": 1, "exec_seq": 1, "event_id": "ev-dup-1",
+          "execution_id": "exec-fix-003", "project_id": "proj-dup", "correlation_id": "corr-dup",
+          "event_type": "project.created", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:02:01Z", "payload": {"project_name": "Dup Test"}
+        },
+        {
+          "schema_version": 1, "seq": 1, "exec_seq": 1, "event_id": "ev-dup-1",
+          "execution_id": "exec-fix-003", "project_id": "proj-dup", "correlation_id": "corr-dup",
+          "event_type": "project.created", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:02:01Z", "payload": {"project_name": "Dup Test"}
+        },
+        {
+          "schema_version": 1, "seq": 2, "exec_seq": 2, "event_id": "ev-dup-2",
+          "execution_id": "exec-fix-003", "project_id": "proj-dup", "correlation_id": "corr-dup",
+          "event_type": "project.running", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:02:02Z", "payload": {}
+        }
+      ],
+      "expected": {
+        "status": "RUNNING",
+        "raw_events_count": 2,
+        "project_id": "proj-dup",
+        "correlation_id": "corr-dup",
+        "project_name": "Dup Test",
+        "stages_count": 0,
+        "mlx_calls_count": 0,
+        "tool_calls_count": 0,
+        "artifacts_count": 0,
+        "errors_count": 0
+      }
+    },
+    {
+      "name": "out_of_order_or_stale_exec_seq_ignored",
+      "execution_id": "exec-fix-004",
+      "snapshot_seq": 2,
+      "snapshot_exec_seq": 2,
+      "observability_degraded": false,
+      "incomplete_history": false,
+      "events": [
+        {
+          "schema_version": 1, "seq": 10, "exec_seq": 2, "event_id": "ev-ooo-2",
+          "execution_id": "exec-fix-004", "project_id": "proj-ooo", "correlation_id": "corr-ooo",
+          "event_type": "project.running", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:03:02Z", "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 9, "exec_seq": 1, "event_id": "ev-ooo-1",
+          "execution_id": "exec-fix-004", "project_id": "proj-ooo", "correlation_id": "corr-ooo",
+          "event_type": "project.created", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:03:01Z", "payload": {"project_name": "Stale"}
+        }
+      ],
+      "expected": {
+        "status": "RUNNING",
+        "raw_events_count": 1,
+        "project_id": "proj-ooo",
+        "correlation_id": "corr-ooo",
+        "project_name": null,
+        "stages_count": 0,
+        "mlx_calls_count": 0,
+        "tool_calls_count": 0,
+        "artifacts_count": 0,
+        "errors_count": 0
+      }
+    },
+    {
+      "name": "cooperative_cancellation_cancelling_to_cancelled",
+      "execution_id": "exec-fix-005",
+      "snapshot_seq": 3,
+      "snapshot_exec_seq": 3,
+      "observability_degraded": false,
+      "incomplete_history": false,
+      "events": [
+        {
+          "schema_version": 1, "seq": 1, "exec_seq": 1, "event_id": "ev-can-1",
+          "execution_id": "exec-fix-005", "project_id": "proj-can", "correlation_id": "corr-can",
+          "event_type": "project.running", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:04:01Z", "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 2, "exec_seq": 2, "event_id": "ev-can-2",
+          "execution_id": "exec-fix-005", "project_id": "proj-can", "correlation_id": "corr-can",
+          "event_type": "project.cancelling", "event_category": "project", "source_subsystem": "ApiService",
+          "occurred_at": "2026-11-29T10:04:02Z", "payload": {"reason": "user_clicked_cancel"}
+        },
+        {
+          "schema_version": 1, "seq": 3, "exec_seq": 3, "event_id": "ev-can-3",
+          "execution_id": "exec-fix-005", "project_id": "proj-can", "correlation_id": "corr-can",
+          "event_type": "project.cancelled", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:04:03Z", "payload": {"reason": "user_clicked_cancel"}
+        },
+        {
+          "schema_version": 1, "seq": 4, "exec_seq": 4, "event_id": "ev-can-4",
+          "execution_id": "exec-fix-005", "project_id": "proj-can", "correlation_id": "corr-can",
+          "event_type": "project.finished", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:04:04Z", "payload": {}
+        }
+      ],
+      "expected": {
+        "status": "CANCELLED",
+        "project_id": "proj-can",
+        "correlation_id": "corr-can",
+        "project_name": null,
+        "stages_count": 0,
+        "mlx_calls_count": 0,
+        "tool_calls_count": 0,
+        "artifacts_count": 0,
+        "errors_count": 0
+      }
+    },
+    {
+      "name": "retry_and_recovery_lifecycle",
+      "execution_id": "exec-fix-006",
+      "snapshot_seq": 5,
+      "snapshot_exec_seq": 5,
+      "observability_degraded": false,
+      "incomplete_history": false,
+      "events": [
+        {
+          "schema_version": 1, "seq": 1, "exec_seq": 1, "event_id": "ev-rec-1",
+          "execution_id": "exec-fix-006", "project_id": "proj-rec", "correlation_id": "corr-rec",
+          "event_type": "project.running", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:05:01Z", "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 2, "exec_seq": 2, "event_id": "ev-rec-2",
+          "execution_id": "exec-fix-006", "project_id": "proj-rec", "correlation_id": "corr-rec",
+          "event_type": "failure.detected", "event_category": "failure", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:05:02Z", "payload": {"error": "transient_timeout"}
+        },
+        {
+          "schema_version": 1, "seq": 3, "exec_seq": 3, "event_id": "ev-rec-3",
+          "execution_id": "exec-fix-006", "project_id": "proj-rec", "correlation_id": "corr-rec",
+          "event_type": "recovery.started", "event_category": "failure", "source_subsystem": "RecoveryCoordinator",
+          "occurred_at": "2026-11-29T10:05:03Z", "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 4, "exec_seq": 4, "event_id": "ev-rec-4",
+          "execution_id": "exec-fix-006", "project_id": "proj-rec", "correlation_id": "corr-rec",
+          "event_type": "recovery.completed", "event_category": "failure", "source_subsystem": "RecoveryCoordinator",
+          "occurred_at": "2026-11-29T10:05:04Z", "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 5, "exec_seq": 5, "event_id": "ev-rec-5",
+          "execution_id": "exec-fix-006", "project_id": "proj-rec", "correlation_id": "corr-rec",
+          "event_type": "project.finished", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:05:05Z", "payload": {}
+        }
+      ],
+      "expected": {
+        "status": "FINISHED",
+        "project_id": "proj-rec",
+        "correlation_id": "corr-rec",
+        "project_name": null,
+        "stages_count": 0,
+        "mlx_calls_count": 0,
+        "tool_calls_count": 0,
+        "artifacts_count": 0,
+        "errors_count": 1
+      }
+    },
+    {
+      "name": "unknown_power_engine_event_and_redaction",
+      "execution_id": "exec-fix-007",
+      "snapshot_seq": 2,
+      "snapshot_exec_seq": 2,
+      "observability_degraded": false,
+      "incomplete_history": false,
+      "events": [
+        {
+          "schema_version": 1, "seq": 1, "exec_seq": 1, "event_id": "ev-unk-1",
+          "execution_id": "exec-fix-007", "project_id": "proj-unk", "correlation_id": "corr-unk",
+          "event_type": "project.running", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:06:01Z", "payload": {}
+        },
+        {
+          "schema_version": 1, "seq": 2, "exec_seq": 2, "event_id": "ev-unk-2",
+          "execution_id": "exec-fix-007", "project_id": "proj-unk", "correlation_id": "corr-unk",
+          "event_type": "system_event", "event_category": "system_event", "source_subsystem": "PowerEngine",
+          "occurred_at": "2026-11-29T10:06:02Z",
+          "payload": {
+            "telemetry_kind": "unmapped_engine_event",
+            "original_event_type": "CUSTOM_PLUGIN_EVENT",
+            "raw_payload": {"api_key": "[REDACTED]"}
+          }
+        }
+      ],
+      "expected": {
+        "status": "RUNNING",
+        "raw_events_count": 2,
+        "project_id": "proj-unk",
+        "correlation_id": "corr-unk",
+        "project_name": null,
+        "stages_count": 0,
+        "mlx_calls_count": 0,
+        "tool_calls_count": 0,
+        "artifacts_count": 0,
+        "errors_count": 0
+      }
+    },
+    {
+      "name": "degraded_observability_flag_preserved",
+      "execution_id": "exec-fix-008",
+      "snapshot_seq": 1,
+      "snapshot_exec_seq": 1,
+      "observability_degraded": true,
+      "incomplete_history": true,
+      "events": [
+        {
+          "schema_version": 1, "seq": 1, "exec_seq": 1, "event_id": "ev-deg-1",
+          "execution_id": "exec-fix-008", "project_id": "proj-deg", "correlation_id": "corr-deg",
+          "event_type": "project.failed", "event_category": "project", "source_subsystem": "Kernel",
+          "occurred_at": "2026-11-29T10:07:01Z", "payload": {"cancellation_cleanup_failed": true}
+        }
+      ],
+      "expected": {
+        "status": "FAILED",
+        "observability_degraded": true,
+        "incomplete_history": true,
+        "project_id": "proj-deg",
+        "correlation_id": "corr-deg",
+        "project_name": null,
+        "stages_count": 0,
+        "mlx_calls_count": 0,
+        "tool_calls_count": 0,
+        "artifacts_count": 0,
+        "errors_count": 0
+      }
+    }
+  ]
+}

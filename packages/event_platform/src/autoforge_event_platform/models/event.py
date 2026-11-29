@@ -218,6 +218,7 @@ class EventType(str, Enum):
     PROJECT_COMPLETING = "project.completing"
     PROJECT_FINISHED = "project.finished"
     PROJECT_FAILED = "project.failed"
+    PROJECT_CANCELLING = "project.cancelling"
     PROJECT_CANCELLED = "project.cancelled"
     PROJECT_ARCHIVED = "project.archived"
     PROJECT_DELETED = "project.deleted"

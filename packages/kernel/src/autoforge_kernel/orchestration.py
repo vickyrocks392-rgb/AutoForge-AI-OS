@@ -159,7 +159,17 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
                 )
 
         executed_loop_results: list[dict[str, Any]] = []
+        # Check cooperative cancellation token if bound in project_state configuration
+        _cancel_token = None
+        if isinstance(locals().get("project_state"), dict):
+            _cfg = project_state.get("configuration") or {}
+            _cancel_token = _cfg.get("cancellation_token")
+
         for loop in executable_workflow.loops:
+            if _cancel_token is not None and getattr(_cancel_token, "is_cancelled", lambda: False)():
+                if hasattr(_cancel_token, "acknowledge"):
+                    _cancel_token.acknowledge()
+                break
             loop_type = loop.get("type", "unknown")
             loop_context = {
                 "project_id": str(project_id),

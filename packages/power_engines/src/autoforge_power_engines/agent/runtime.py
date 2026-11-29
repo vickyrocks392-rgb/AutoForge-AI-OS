@@ -564,6 +564,21 @@ class StandaloneAgentRuntime:
                     configured_tool_timeout = tool_cfg.timeout_seconds if tool_cfg else 10.0
                     effective_tool_timeout = min(configured_tool_timeout, rem_time)
 
+                    _tool_sink = getattr(self, "telemetry_sink", None)
+                    if _tool_sink:
+                        try:
+                            _tool_sink({
+                                "telemetry_kind": "tool_call",
+                                "phase": "started",
+                                "execution_id": exec_id,
+                                "tool_name": tool_call.tool_name,
+                                "call_id": tool_call.call_id,
+                                "worker_id": getattr(self.spec, "agent_id", None) or "agent-runtime",
+                                "outcome": "started",
+                            })
+                        except Exception:
+                            pass
+
                     t0 = time.perf_counter()
                     tool_result = self.tool_registry.execute_tool(
                         tool_call.tool_name,
@@ -572,6 +587,22 @@ class StandaloneAgentRuntime:
                         timeout_seconds=effective_tool_timeout,
                     )
                     duration_ms = (time.perf_counter() - t0) * 1000.0
+                    if _tool_sink:
+                        try:
+                            _is_err = isinstance(tool_result, dict) and tool_result.get("status") in {"error", "timeout"}
+                            _tool_sink({
+                                "telemetry_kind": "tool_call",
+                                "phase": "failed" if _is_err else "completed",
+                                "execution_id": exec_id,
+                                "tool_name": tool_call.tool_name,
+                                "call_id": tool_call.call_id,
+                                "worker_id": getattr(self.spec, "agent_id", None) or "agent-runtime",
+                                "duration_ms": round(duration_ms, 2),
+                                "status": (tool_result.get("status") if isinstance(tool_result, dict) else "completed") or "completed",
+                                "outcome": "failed" if _is_err else "completed",
+                            })
+                        except Exception:
+                            pass
 
                     # Blocked authorization
                     if isinstance(tool_result, dict) and tool_result.get("blocked_by"):

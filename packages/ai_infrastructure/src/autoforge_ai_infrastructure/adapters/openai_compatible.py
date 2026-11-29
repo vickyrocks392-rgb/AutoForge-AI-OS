@@ -8,11 +8,14 @@ OpenAI, Groq, DeepSeek, Together, OpenRouter, etc.), integrating with Phase 15 S
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import time
 import urllib.error
 import urllib.request
+import uuid
+from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Union
 
 from autoforge_ai_infrastructure.adapters.base import (
@@ -48,6 +51,7 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         default_timeout_seconds: float = 60.0,
         model_tag_map: Optional[Dict[str, str]] = None,
         http_client: Optional[Callable[..., Any]] = None,
+        telemetry_sink: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> None:
         super().__init__(
             provider_id=provider_id,
@@ -60,6 +64,18 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         self._secrets_manager = secrets_manager
         self._secret_name = secret_name
         self._http_client = http_client
+        self._telemetry_sink = telemetry_sink
+
+    def set_telemetry_sink(self, sink: Optional[Callable[[Dict[str, Any]], None]]) -> None:
+        """Attach a telemetry sink for real inference call observations."""
+        self._telemetry_sink = sink
+
+    def _emit_telemetry(self, payload: Dict[str, Any]) -> None:
+        if self._telemetry_sink is not None:
+            try:
+                self._telemetry_sink(payload)
+            except Exception:
+                pass
 
     @property
     def base_url(self) -> str:
@@ -205,6 +221,36 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         if structured_requested:
             payload["response_format"] = {"type": "json_object"}
 
+        invocation_id = f"mlx-{uuid.uuid4().hex[:12]}"
+        exec_id = params.get("execution_id") or (request.payload or {}).get("execution_id")
+        proj_id = params.get("project_id") or (request.payload or {}).get("project_id")
+        corr_id = params.get("correlation_id") or (request.payload or {}).get("correlation_id")
+        stage = params.get("stage") or (request.payload or {}).get("stage")
+        cancel_tok = params.get("cancellation_token") or (request.payload or {}).get("cancellation_token")
+
+        if cancel_tok is not None and getattr(cancel_tok, "is_cancelled", lambda: False)():
+            if hasattr(cancel_tok, "acknowledge"):
+                cancel_tok.acknowledge()
+            raise ExecutionFailedError(
+                "Execution cancelled before MLX inference request",
+                details={"provider_id": self.provider_id, "cancelled": True},
+            )
+
+        self._emit_telemetry({
+            "telemetry_kind": "mlx_inference",
+            "phase": "started",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "invocation_id": invocation_id,
+            "execution_id": str(exec_id) if exec_id else None,
+            "project_id": str(proj_id) if proj_id else None,
+            "correlation_id": str(corr_id) if corr_id else None,
+            "stage": stage,
+            "provider_id": self.provider_id,
+            "model": resolved_tag,
+            "endpoint": self._base_url,
+            "outcome": "started",
+        })
+
         start_time = time.perf_counter()
         try:
             raw_response = await asyncio.wait_for(
@@ -212,12 +258,84 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
                 timeout=timeout,
             )
         except asyncio.TimeoutError as e:
+            duration_ms = (time.perf_counter() - start_time) * 1000.0
+            self._emit_telemetry({
+                "telemetry_kind": "mlx_inference",
+                "phase": "failed",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "invocation_id": invocation_id,
+                "execution_id": str(exec_id) if exec_id else None,
+                "project_id": str(proj_id) if proj_id else None,
+                "correlation_id": str(corr_id) if corr_id else None,
+                "stage": stage,
+                "provider_id": self.provider_id,
+                "model": resolved_tag,
+                "endpoint": self._base_url,
+                "outcome": "timeout",
+                "http_status": None,
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "duration_ms": round(duration_ms, 2),
+                "error": f"Timed out after {timeout}s",
+            })
             raise ExecutionTimeoutError(
                 f"Execution for model '{target.model_id}' timed out after {timeout}s",
                 details={"model_id": target.model_id, "provider_id": self.provider_id, "timeout": timeout},
             ) from e
+        except Exception as e:
+            duration_ms = (time.perf_counter() - start_time) * 1000.0
+            details = getattr(e, "details", None) or {}
+            status_code = details.get("status_code") if isinstance(details, dict) else None
+            self._emit_telemetry({
+                "telemetry_kind": "mlx_inference",
+                "phase": "failed",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "invocation_id": invocation_id,
+                "execution_id": str(exec_id) if exec_id else None,
+                "project_id": str(proj_id) if proj_id else None,
+                "correlation_id": str(corr_id) if corr_id else None,
+                "stage": stage,
+                "provider_id": self.provider_id,
+                "model": resolved_tag,
+                "endpoint": self._base_url,
+                "outcome": "failed",
+                "http_status": int(status_code) if isinstance(status_code, int) else None,
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "duration_ms": round(duration_ms, 2),
+                "error": str(e)[:300],
+            })
+            raise
 
         duration_ms = (time.perf_counter() - start_time) * 1000.0
+
+        # If cancelled while in-flight urlopen() was running, discard late response without emitting completion
+        if cancel_tok is not None and getattr(cancel_tok, "is_cancelled", lambda: False)():
+            if hasattr(cancel_tok, "acknowledge"):
+                cancel_tok.acknowledge()
+            self._emit_telemetry({
+                "telemetry_kind": "mlx_inference",
+                "phase": "failed",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "invocation_id": invocation_id,
+                "execution_id": str(exec_id) if exec_id else None,
+                "project_id": str(proj_id) if proj_id else None,
+                "correlation_id": str(corr_id) if corr_id else None,
+                "stage": stage,
+                "provider_id": self.provider_id,
+                "model": resolved_tag,
+                "endpoint": self._base_url,
+                "outcome": "cancelled_in_flight",
+                "http_status": None,
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "duration_ms": round(duration_ms, 2),
+                "error": "Cancelled while in-flight HTTP request",
+            })
+            raise ExecutionFailedError(
+                "Execution cancelled while MLX inference request was in-flight",
+                details={"provider_id": self.provider_id, "cancelled": True},
+            )
 
         # Extract content
         choices = raw_response.get("choices", [])
@@ -233,6 +351,28 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         input_tokens = usage.get("prompt_tokens", UNAVAILABLE)
         output_tokens = usage.get("completion_tokens", UNAVAILABLE)
         total_tokens = usage.get("total_tokens", UNAVAILABLE)
+
+        response_hash = hashlib.sha256(content.encode("utf-8", errors="replace")).hexdigest()[:16] if content else None
+        self._emit_telemetry({
+            "telemetry_kind": "mlx_inference",
+            "phase": "completed",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "invocation_id": invocation_id,
+            "execution_id": str(exec_id) if exec_id else None,
+            "project_id": str(proj_id) if proj_id else None,
+            "correlation_id": str(corr_id) if corr_id else None,
+            "stage": stage,
+            "provider_id": self.provider_id,
+            "model": raw_response.get("model") or resolved_tag,
+            "endpoint": self._base_url,
+            "outcome": "completed",
+            "http_status": 200 if self._http_client is None else raw_response.get("http_status"),
+            "prompt_tokens": int(input_tokens) if isinstance(input_tokens, int) else None,
+            "completion_tokens": int(output_tokens) if isinstance(output_tokens, int) else None,
+            "total_tokens": int(total_tokens) if isinstance(total_tokens, int) else None,
+            "duration_ms": round(duration_ms, 2),
+            "response_hash": response_hash,
+        })
 
         tokens_per_sec: Union[float, str] = UNAVAILABLE
         if isinstance(output_tokens, (int, float)) and duration_ms > 0:
