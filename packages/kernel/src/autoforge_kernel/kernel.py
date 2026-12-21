@@ -604,6 +604,20 @@ class Kernel:
         execution_status = "finished"
         if self.completion_module:
             validation_result = await self.completion_module.validate_completion(project_id)
+            failed_loops = [
+                lr for lr in loop_results
+                if isinstance(lr, dict)
+                and (lr.get("status") == "failed" or lr.get("passed") is False)
+            ]
+            if failed_loops:
+                validation_result = dict(validation_result)
+                validation_result["errors"] = list(validation_result.get("errors") or [])
+                validation_result["execution_success"] = False
+                validation_result["valid"] = False
+                names = [str(lr.get("loop_type") or "unknown") for lr in failed_loops]
+                msg = f"Execution had {len(failed_loops)} failed loop(s): {', '.join(names)}"
+                if msg not in validation_result["errors"]:
+                    validation_result["errors"].append(msg)
             if validation_result.get("valid"):
                 # Transition to Completing state
                 if self.runtime_state_manager:
@@ -675,10 +689,71 @@ class Kernel:
                 if st in ("failed", "remediate", "escalate") and execution_status == "finished":
                     execution_status = st
 
+        # Extract distinct verification signals for consistent reporting & state persistence
+        review_result_out: dict[str, Any] | None = None
+        if isinstance(finalize_result, dict) and isinstance(finalize_result.get("review_gate"), dict):
+            review_result_out = finalize_result.get("review_gate")
+        elif isinstance(validation_result, dict) and isinstance(validation_result.get("review_result"), dict):
+            review_result_out = validation_result.get("review_result")
+
+        review_gate_approved: bool | None = None
+        if isinstance(review_result_out, dict) and "approved" in review_result_out:
+            review_gate_approved = bool(review_result_out.get("approved"))
+
+        deterministic_validation_passed: bool | None = None
+        if isinstance(finalize_result, dict) and isinstance(finalize_result.get("validation_result"), dict):
+            val_src = finalize_result["validation_result"]
+        else:
+            val_src = validation_result
+        if isinstance(val_src, dict) and "deterministic_validation_passed" in val_src:
+            deterministic_validation_passed = val_src.get("deterministic_validation_passed")
+
+        execution_success = True
+        if isinstance(val_src, dict) and "execution_success" in val_src:
+            execution_success = bool(val_src.get("execution_success"))
+        elif execution_status != "finished":
+            execution_success = False
+
+        # Ensure failed/blocked execution NEVER leaves the runtime project stuck in 'running'
+        if execution_status != "finished":
+            fail_metadata: dict[str, Any] = {
+                "execution_status": execution_status,
+                "execution_success": execution_success,
+                "deterministic_validation_passed": deterministic_validation_passed,
+                "review_gate_approved": review_gate_approved,
+                "validation_result": val_src,
+                "review_result": review_result_out,
+                "errors": list(val_src.get("errors") or []) if isinstance(val_src, dict) else [],
+            }
+            if isinstance(finalize_result, dict) and finalize_result.get("error"):
+                fail_metadata["error"] = finalize_result.get("error")
+            if self.runtime_state_manager:
+                try:
+                    await self.runtime_state_manager.transition_state(
+                        project_id=project_id,
+                        new_status="failed",
+                        metadata=fail_metadata,
+                    )
+                except Exception as ex:
+                    logger.warning(f"Failed to transition project {project_id} to failed state: {ex}")
+            await publish_event(
+                event_bus=self.event_bus,
+                event_type=EventType.PROJECT_FAILED,
+                event_category=EventCategory.PROJECT,
+                aggregate_id=project_id,
+                aggregate_type="Project",
+                correlation_id=correlation_id,
+                metadata=fail_metadata,
+            )
+
         res = {
             "project_id": project_id,
             "status": execution_status,
-            "validation_result": validation_result,
+            "validation_result": val_src,
+            "review_result": review_result_out,
+            "execution_success": execution_success,
+            "deterministic_validation_passed": deterministic_validation_passed,
+            "review_gate_approved": review_gate_approved,
             "finalize_result": finalize_result,
             "loop_results": loop_results,
         }

@@ -35,6 +35,71 @@ _PYTEST_OUTCOME_LABELS: dict[str, str] = {
 }
 
 
+#: Standard pytest exception line pattern:
+#: Matches lines such as:
+#:   E   TypeError: '<' not supported between instances of 'SemVer' and 'SemVer'
+#:   E   ValueError: invalid literal for int()
+#:   E   ModuleNotFoundError: No module named 'foo'
+_PYTEST_EXC_LINE_RE = re.compile(
+    r"^E\s+(?:[A-Za-z_][A-Za-z0-9_.]*\.)?"
+    r"(?P<exc_type>[A-Za-z_][A-Za-z0-9_]*(?:Error|Exception|Exit|Interrupt))"
+    r"(?::\s*(?P<exc_msg>.*))?$"
+)
+
+#: Pytest concise traceback reference lines such as:
+#:   semver_util.py:213: TypeError
+#:   src/app.py:42: ValueError: bad input
+_PYTEST_LOC_EXC_RE = re.compile(
+    r"^(?P<loc>[^\s:]+\.py:\d+):\s+"
+    r"(?P<exc_type>[A-Za-z_][A-Za-z0-9_]*(?:Error|Exception))"
+    r"(?::\s*(?P<exc_msg>.*))?$"
+)
+
+
+def _dedupe_preserve_order(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def extract_pytest_failure_details(combined: str) -> tuple[list[str], list[str], list[str]]:
+    """Extract structured failed test IDs, exception lines, and combined failure details.
+
+    Returns ``(failed_test_ids, exception_summary, failure_details)``.
+    Strictly anchored to pytest's structured output markers so unrelated prose
+    is never misclassified as an exception.
+    """
+    failed_test_ids: list[str] = []
+    exception_summary: list[str] = []
+    loc_refs: list[str] = []
+
+    for raw_line in combined.splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("FAILED ") or stripped.startswith("ERROR "):
+            failed_test_ids.append(stripped)
+            continue
+        exc_m = _PYTEST_EXC_LINE_RE.match(stripped)
+        if exc_m:
+            # Normalise leading "E   " whitespace for cleaner machine-readable evidence
+            norm = re.sub(r"^E\s+", "", stripped)
+            exception_summary.append(norm)
+            continue
+        loc_m = _PYTEST_LOC_EXC_RE.match(stripped)
+        if loc_m:
+            loc_refs.append(stripped)
+
+    failed_test_ids = _dedupe_preserve_order(failed_test_ids)
+    exception_summary = _dedupe_preserve_order(exception_summary + loc_refs)
+    failure_details = _dedupe_preserve_order(failed_test_ids + exception_summary)
+    return failed_test_ids, exception_summary, failure_details
+
+
 def _parse_pytest_summary(combined: str) -> TestResultSummary | None:
     """Parse a real pytest terminal summary line.
 
@@ -95,16 +160,11 @@ def _parse_pytest_summary(combined: str) -> TestResultSummary | None:
     xfailed = best.get("xfailed", 0)
     total = passed + failed + errors + skipped + xfailed
 
+    failed_test_ids: list[str] = []
+    exception_summary: list[str] = []
     failures: list[str] = []
     if failed > 0 or errors > 0:
-        for line in combined.splitlines():
-            stripped = line.strip()
-            if (
-                stripped.startswith("FAILED ")
-                or stripped.startswith("ERROR ")
-                or "AssertionError" in stripped
-            ):
-                failures.append(stripped)
+        failed_test_ids, exception_summary, failures = extract_pytest_failure_details(combined)
 
     return TestResultSummary(
         total_tests=total,
@@ -113,7 +173,9 @@ def _parse_pytest_summary(combined: str) -> TestResultSummary | None:
         error_tests=errors,
         skipped_tests=skipped,
         xfailed_tests=xfailed,
-        failure_details=failures[:20],
+        failure_details=failures[:40],
+        failed_test_ids=failed_test_ids[:40],
+        exception_summary=exception_summary[:20],
         raw_summary_line=best_line.strip(),
     )
 

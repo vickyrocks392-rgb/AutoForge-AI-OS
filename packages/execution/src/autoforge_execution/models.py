@@ -168,6 +168,8 @@ class TestResultSummary(BaseModel):
     xfailed_tests: int = Field(default=0, ge=0)
     skipped_tests: int = Field(default=0, ge=0)
     failure_details: list[str] = Field(default_factory=list)
+    failed_test_ids: list[str] = Field(default_factory=list)
+    exception_summary: list[str] = Field(default_factory=list)
     raw_summary_line: str = Field(default="")
 
     @property

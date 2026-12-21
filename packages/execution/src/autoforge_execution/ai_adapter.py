@@ -586,38 +586,32 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
         if self._executor and (self._router or self._capacity_router):
             # Gate 4B: canonical Context Engineering prompt body; the failure
             # evidence is the operation's input and rides as the final turn.
+            diagnose_instruction = (
+                "Analyze the following verification or test failure and diagnose the root cause.\n"
+                "IMPORTANT: Distinguish runtime exceptions (e.g. TypeError, ValueError, AttributeError, "
+                "KeyError, IndexError, ImportError, SyntaxError) from assertion/logic failures. "
+                "Ground your root_cause, failure_mechanism, and suggested_fix strictly in the captured "
+                "`exceptions`, `failed_tests`, `exit_code`, and `stdout` traceback evidence below. "
+                "Do NOT invent precedence or logic bugs that contradict the actual exception.\n"
+                f"Failure Evidence: {json.dumps(failure_evidence, indent=2)}"
+                "\n\nReturn JSON format:\n"
+                '{"root_cause": "description of root cause", '
+                '"failure_mechanism": "how it failed (citing exact exception type/message if present)", '
+                '"affected_files": ["path/to/file.py"], '
+                '"suggested_fix": "concrete minimal fix", '
+                '"confidence_score": 0.95}'
+            )
             payload = self._canonical_payload(
                 context,
                 task_name=context.task_name,
                 system=(
                     "You are an automated software test failure diagnosis "
-                    "expert. Output JSON only."
+                    "expert. Ground every claim in the captured exception and traceback evidence. Output JSON only."
                 ),
-                instruction=(
-                    f"Analyze the following verification or test failure and "
-                    f"diagnose the root cause.\n"
-                    f"Failure Evidence: {json.dumps(failure_evidence, indent=2)}"
-                    f"\n\nReturn JSON format:\n"
-                    f'{{"root_cause": "description of root cause", '
-                    f'"failure_mechanism": "how it failed", '
-                    f'"affected_files": ["path/to/file.py"], '
-                    f'"suggested_fix": "how to fix it", '
-                    f'"confidence_score": 0.95}}'
-                ),
+                instruction=diagnose_instruction,
                 extras={
                     "task": "diagnose",
-                    "prompt": (
-                        f"Analyze the following verification or test failure and "
-                        f"diagnose the root cause.\n"
-                        f"Task: {context.task_name}\n"
-                        f"Failure Evidence: {json.dumps(failure_evidence, indent=2)}"
-                        f"\n\nReturn JSON format:\n"
-                        f'{{"root_cause": "description of root cause", '
-                        f'"failure_mechanism": "how it failed", '
-                        f'"affected_files": ["path/to/file.py"], '
-                        f'"suggested_fix": "how to fix it", '
-                        f'"confidence_score": 0.95}}'
-                    ),
+                    "prompt": f"Task: {context.task_name}\n{diagnose_instruction}",
                     "evidence": failure_evidence,
                     "format": "json",
                     "structured_output": True,
@@ -677,42 +671,115 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
         context: ExecutionContext,
         diagnosis: DiagnosisReport,
     ) -> list[dict[str, Any]]:
+        empty_output_detail: str | None = None
         if self._executor and (self._router or self._capacity_router):
-            # Gate 4B: canonical Context Engineering prompt body; the diagnosis
-            # is the operation's input and rides as the final turn.
+            # Gate 4B: canonical Context Engineering prompt body; the diagnosis,
+            # failure evidence, and current affected file contents ride as the
+            # final turn so the model repairs the actual failing code rather
+            # than rewriting from memory.
             diagnosis_json = diagnosis.model_dump_json(indent=2)
+            evidence_sections: list[str] = [f"Diagnosis:\n{diagnosis_json}"]
+
+            if context.last_evaluation is not None:
+                eval_summary: dict[str, Any] = {
+                    "status": context.last_evaluation.status.value,
+                    "failures": list(context.last_evaluation.failures or []),
+                }
+                if context.last_evaluation.test_results is not None:
+                    eval_summary["test_results"] = (
+                        context.last_evaluation.test_results.model_dump()
+                    )
+                if context.last_evaluation.execution_results:
+                    last_cmd = context.last_evaluation.execution_results[-1]
+                    eval_summary["exit_code"] = last_cmd.exit_code
+                    if last_cmd.stderr.strip():
+                        eval_summary["stderr_tail"] = last_cmd.stderr.strip()[-1000:]
+                evidence_sections.append(
+                    f"Last Evaluation:\n{json.dumps(eval_summary, indent=2)}"
+                )
+
+            # Verification command so the model knows what must pass
+            verif_cmds = (context.input_data or {}).get("verification_commands")
+            if isinstance(verif_cmds, list) and verif_cmds:
+                first_cmd = verif_cmds[0]
+                cmd_str = (
+                    " ".join(str(x) for x in first_cmd)
+                    if isinstance(first_cmd, list)
+                    else str(first_cmd)
+                )
+                evidence_sections.append(f"Verification Command:\n{cmd_str}")
+
+            # Compact prior repair history
+            if context.prior_iterations:
+                history_lines: list[str] = []
+                for rec in context.prior_iterations[-4:]:
+                    sline = (
+                        rec.evaluation.test_results.raw_summary_line
+                        if rec.evaluation and rec.evaluation.test_results
+                        else ""
+                    )
+                    rc = rec.diagnosis.root_cause[:160] if rec.diagnosis else ""
+                    history_lines.append(
+                        f"- iter {rec.iteration}: passed={rec.passed}, "
+                        f"files={rec.changed_files}, summary={sline!r}, diag={rc!r}"
+                    )
+                evidence_sections.append(
+                    "Prior Repair Attempts:\n" + "\n".join(history_lines)
+                )
+
+            affected_contents: list[str] = []
+            for rel_path in diagnosis.affected_files or []:
+                content = (context.file_contents or {}).get(rel_path)
+                if content is None:
+                    candidate = context.workspace_root / rel_path
+                    try:
+                        if candidate.is_file():
+                            content = candidate.read_text(encoding="utf-8")
+                    except OSError:
+                        content = None
+                if content is not None:
+                    affected_contents.append(
+                        f"--- {rel_path} ---\n{content[:8000]}"
+                    )
+            if affected_contents:
+                evidence_sections.append(
+                    "Current File Contents:\n" + "\n\n".join(affected_contents)
+                )
+
+            evidence_block = "\n\n".join(evidence_sections)
+            repair_instruction = (
+                f"Given the following diagnosis and failure evidence, "
+                f"generate the minimal repaired file content.\n"
+                f"Do NOT modify test files or test expectations, and do NOT suppress failures.\n"
+                f"{evidence_block}\n\n"
+                f"Return ONLY valid JSON with no markdown commentary:\n"
+                f'{{"file_edits": [{{"path": "relative/path/to/file.py", '
+                f'"content": "complete repaired file content"}}]}}'
+            )
             payload = self._canonical_payload(
                 context,
                 task_name=context.task_name,
                 system="You are a software repair expert fixing code defects. Output JSON only.",
-                instruction=(
-                    f"Given the following diagnosis of a test/execution failure, "
-                    f"generate the repaired file content.\n"
-                    f"Diagnosis:\n{diagnosis_json}\n\n"
-                    f"Return JSON format:\n"
-                    f'{{"file_edits": [{{"path": "relative/path/to/file.py", '
-                    f'"content": "complete repaired file content"}}]}}'
-                ),
+                instruction=repair_instruction,
                 extras={
                     "task": "repair",
-                    "prompt": (
-                        f"Given the following diagnosis of a test/execution "
-                        f"failure, generate the repaired file content.\n"
-                        f"Task: {context.task_name}\n"
-                        f"Diagnosis:\n{diagnosis_json}\n\n"
-                        f"Return JSON format:\n"
-                        f'{{"file_edits": [{{"path": "relative/path/to/file.py", '
-                        f'"content": "complete repaired file content"}}]}}'
-                    ),
+                    "prompt": f"Task: {context.task_name}\n\n{repair_instruction}",
                     "diagnosis": diagnosis.model_dump(),
                     "format": "json",
                     "structured_output": True,
                 },
             )
             canonical = bool(payload.pop("_canonical", False))
+            params: dict[str, Any] = {"temperature": 0.1, "structured_output": True}
+            max_toks = (
+                context.effective_model_requirements.get("max_tokens")
+                or context.effective_model_requirements.get("max_output_tokens")
+            )
+            if max_toks:
+                params["max_tokens"] = int(max_toks)
             req = ExecutionRequest(
                 payload=payload,
-                parameters={"temperature": 0.1, "structured_output": True},
+                parameters=params,
             )
             routing = self._build_routing_request(
                 context, default_capability=CapabilityIds.CODE_GENERATION
@@ -723,8 +790,8 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
                 self._last_prompt_observability = self._prompt_assembly_observability(
                     context, used_canonical=canonical
                 )
-                out = res.output
-                
+                out = res.output if isinstance(res.output, dict) else {}
+
                 edits = out.get("file_edits")
                 if not edits and isinstance(out.get("structured_output"), dict):
                     edits = out["structured_output"].get("file_edits")
@@ -732,11 +799,28 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
                     edits = out["structured_output"]
 
                 if isinstance(edits, list) and edits:
-                    return [
+                    parsed_edits = [
                         {"path": str(e.get("path", "")), "content": str(e.get("content", ""))}
                         for e in edits
                         if isinstance(e, dict) and "path" in e and "content" in e
                     ]
+                    if parsed_edits:
+                        return parsed_edits
+
+                finish_reason = out.get("finish_reason")
+                out_tokens = out.get("output_tokens")
+                has_struct = out.get("structured_output") is not None
+                preview = str(out.get("content", ""))[:200].replace("\n", "\\n")
+                empty_output_detail = (
+                    f"no valid file_edits extracted (finish_reason={finish_reason!r}, "
+                    f"output_tokens={out_tokens!r}, structured_output={has_struct}, "
+                    f"content_preview={preview!r})"
+                )
+                logger.warning(
+                    "Model repair response had no extractable file_edits for task '%s': %s",
+                    context.task_name,
+                    empty_output_detail,
+                )
             except Exception as e:
                 logger.warning(f"Model repair generation failed: {e}")
                 if not self._should_allow_fallback(context):
@@ -750,6 +834,7 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
                 return [{"path": k, "content": v} for k, v in repair_files.items()]
             return []
 
+        detail_suffix = f" Detail: {empty_output_detail}" if empty_output_detail else ""
         raise RuntimeError(
-            f"AI repair execution failed or was not configured for task '{context.task_name}'."
+            f"AI repair execution failed or was not configured for task '{context.task_name}'.{detail_suffix}"
         )
