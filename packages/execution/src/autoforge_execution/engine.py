@@ -32,11 +32,14 @@ from autoforge_workflows.queue import QueueEntry
 
 from autoforge_execution.ai_adapter import AIEngineeringProvider, AIInfrastructureAdapter
 from autoforge_execution.artifacts import ArtifactPipeline
+from autoforge_execution.dependency_graph import ExecutionDependencyGraph
 from autoforge_execution.dispatcher import WorkerDispatcher
 from autoforge_execution.durable import DurableExecutionRecorder
 from autoforge_execution.environment import WorkspaceEnvironment
 from autoforge_execution.events import EventSinkProtocol, ExecutionEvents
 from autoforge_execution.governance import ExecutionGovernance
+from autoforge_execution.invalidation import InvalidationCoordinator
+from autoforge_execution.observability_trace import ObservabilityTraceRecorder
 from autoforge_execution.models import (
     RAGRetrievalEngine,
     ArtifactRecord,
@@ -125,6 +128,11 @@ class ExecutionEngine:
         self._artifacts = artifact_pipeline or ArtifactPipeline(event_sink)
         self._governance = governance or ExecutionGovernance()
         self._events = ExecutionEvents(event_sink)
+        self._dependency_graph = ExecutionDependencyGraph()
+        self._invalidation_coordinator = InvalidationCoordinator(
+            self._dependency_graph, event_sink=event_sink
+        )
+        self._observability = ObservabilityTraceRecorder()
 
         self._dispatcher = WorkerDispatcher(
             environment=self._env,
@@ -136,6 +144,15 @@ class ExecutionEngine:
             event_sink=self._event_sink,
             rag_engine=self._rag_engine,
         )
+        self._cancellation_lookup: Any | None = None
+
+    def set_cancellation_lookup(self, lookup: Any | None) -> None:
+        """Attach a transient cooperative cancellation lookup across engine, dispatcher, and AI."""
+        self._cancellation_lookup = lookup
+        if hasattr(self._dispatcher, "set_cancellation_lookup"):
+            self._dispatcher.set_cancellation_lookup(lookup)
+        if hasattr(self._ai, "set_cancellation_lookup"):
+            self._ai.set_cancellation_lookup(lookup)
 
     @property
     def environment(self) -> WorkspaceEnvironment:
@@ -152,6 +169,18 @@ class ExecutionEngine:
     @property
     def governance(self) -> ExecutionGovernance:
         return self._governance
+
+    @property
+    def dependency_graph(self) -> ExecutionDependencyGraph:
+        return self._dependency_graph
+
+    @property
+    def invalidation_coordinator(self) -> InvalidationCoordinator:
+        return self._invalidation_coordinator
+
+    @property
+    def observability(self) -> ObservabilityTraceRecorder:
+        return self._observability
 
     @property
     def learning_resolver(self) -> Any | None:
@@ -215,17 +244,38 @@ class ExecutionEngine:
         task_def: TaskDefinition,
         *,
         workflow_id: uuid.UUID | None = None,
+        project_id: uuid.UUID | None = None,
         correlation_id: uuid.UUID | None = None,
+        execution_id: str | None = None,
         attempt_number: int = 1,
         worker_type: WorkerType = WorkerType.CODING,
     ) -> tuple[bool, list[ArtifactRecord], EvaluationResult | None]:
         """
         Execute a standalone TaskDefinition through an autonomous engineering worker.
         """
-        execution_id = uuid.uuid4()
+        durable_exec_id = uuid.uuid4()
         task_uuid = uuid.uuid4()
-        project_id = workflow_id or uuid.uuid4()
+        resolved_project_id = project_id or workflow_id or uuid.uuid4()
         start_time = time.perf_counter()
+
+        if execution_id:
+            task_def.metadata.setdefault("execution_id", str(execution_id))
+        if project_id is not None:
+            task_def.metadata.setdefault("project_id", str(project_id))
+        if correlation_id is not None:
+            task_def.metadata.setdefault("correlation_id", str(correlation_id))
+
+        if self._cancellation_lookup is not None:
+            try:
+                tok = self._cancellation_lookup(
+                    execution_id or task_def.metadata.get("execution_id"),
+                    str(resolved_project_id),
+                )
+                if tok is not None and tok.is_cancelled():
+                    tok.acknowledge()
+                    return False, [], None
+            except Exception:
+                pass
 
         # ── Durable execution identity (Phase 18-J.2) ────────────────────
         # The work unit (workflow + task) IS the logical execution: identity
@@ -245,17 +295,17 @@ class ExecutionEngine:
                     attempt_number=attempt_number,
                     worker_type=worker_type.value if hasattr(worker_type, "value") else str(worker_type),
                     max_attempts=getattr(task_def.retry_policy, "max_attempts", None),
-                    metadata={"project_id": str(project_id)},
+                    metadata={"project_id": str(resolved_project_id)},
                 )
                 if durable_state is not None:
-                    execution_id = durable_state.execution_id
+                    durable_exec_id = durable_state.execution_id
             except Exception as ex:
                 logger.error("Durable execution begin_execution failed: %s", ex, exc_info=True)
                 if self._config.durability_policy == DurabilityPolicy.FAIL_CLOSED:
                     self._events.emit_execution_failed(
-                        execution_id=execution_id,
+                        execution_id=durable_exec_id,
                         task_id=task_uuid,
-                        project_id=project_id,
+                        project_id=resolved_project_id,
                         error_code="DURABILITY_PERSISTENCE_FAILURE",
                         error_message=f"Durable execution recording failed: {ex}",
                         duration_seconds=time.perf_counter() - start_time,
@@ -268,9 +318,9 @@ class ExecutionEngine:
                     durable_state = None
 
         self._events.emit_execution_started(
-            execution_id=execution_id,
+            execution_id=durable_exec_id,
             task_id=task_uuid,
-            project_id=project_id,
+            project_id=resolved_project_id,
             input_data=task_def.input_data,
             max_duration_seconds=self._config.default_loop_config.timeout_seconds,
             correlation_id=correlation_id,
@@ -279,6 +329,7 @@ class ExecutionEngine:
         passed, artifacts, eval_res, worker = await self._dispatcher.dispatch_task(
             task_def=task_def,
             workflow_id=workflow_id,
+            project_id=resolved_project_id,
             correlation_id=correlation_id,
             attempt_number=attempt_number,
             worker_type=worker_type,
@@ -323,9 +374,9 @@ class ExecutionEngine:
                         raise DurabilityPersistenceError(f"Durable complete_attempt recording failed: {ex}") from ex
                     task_def.metadata["durability_status"] = "DEGRADED"
             self._events.emit_execution_completed(
-                execution_id=execution_id,
+                execution_id=durable_exec_id,
                 task_id=task_uuid,
-                project_id=project_id,
+                project_id=resolved_project_id,
                 duration_seconds=duration,
                 artifact_ids=art_ids,
                 correlation_id=correlation_id,
@@ -353,9 +404,9 @@ class ExecutionEngine:
                         raise DurabilityPersistenceError(f"Durable fail_attempt recording failed: {ex}") from ex
                     task_def.metadata["durability_status"] = "DEGRADED"
             self._events.emit_execution_failed(
-                execution_id=execution_id,
+                execution_id=durable_exec_id,
                 task_id=task_uuid,
-                project_id=project_id,
+                project_id=resolved_project_id,
                 error_code=worker.state.last_error_code or "TASK_FAILED",
                 error_message=err_msg,
                 duration_seconds=duration,
@@ -378,53 +429,112 @@ class ExecutionEngine:
         dispatches: list[QueueEntry],
     ) -> list[tuple[str, bool, list[ArtifactRecord], EvaluationResult | None]]:
         """
-        Execute a batch of dispatched tasks from a WorkflowEngine tick and report outcomes back.
+        Execute a batch of dispatched tasks from a WorkflowEngine tick concurrently
+        (bounded by ``max_concurrent_workers``) and report outcomes back.
         """
         if not self._workflow_engine:
             raise ValueError("WorkflowEngine must be attached to execute workflow tasks")
 
-        results = []
+        results: list[tuple[str, bool, list[ArtifactRecord], EvaluationResult | None]] = []
         pending_queue = list(dispatches)
+        max_workers = max(1, int(self._config.max_concurrent_workers))
+        semaphore = asyncio.Semaphore(max_workers)
 
-        while pending_queue:
-            entry = pending_queue.pop(0)
+        async def _run_one(entry: QueueEntry) -> tuple[str, bool, list[ArtifactRecord], EvaluationResult | None, list[QueueEntry]]:
             task_state = handle.get_task_state(entry.task_id)
             if not task_state:
-                continue
+                return entry.task_id, False, [], None, []
 
-            # Transition task to RUNNING before execution
-            if task_state.status == WorkflowTaskStatus.READY:
-                task_state.status = WorkflowTaskStatus.RUNNING
-                task_state.started_at = datetime.now(timezone.utc)
-                task_state.attempt_number += 1
+            async with semaphore:
+                if task_state.status == WorkflowTaskStatus.READY:
+                    task_state.status = WorkflowTaskStatus.RUNNING
+                    task_state.started_at = datetime.now(timezone.utc)
+                    task_state.attempt_number += 1
 
-            passed, artifacts, eval_res = await self.execute_task_definition(
-                task_def=task_state.definition,
-                workflow_id=handle.workflow_id,
-                correlation_id=task_state.correlation_id,
-                attempt_number=task_state.attempt_number,
-            )
-
-            # Report outcome back to WorkflowEngine
-            if passed:
-                decision = self._workflow_engine.report_task_success(
+                self._observability.record(
+                    "worker_dispatch",
                     workflow_id=handle.workflow_id,
                     task_id=entry.task_id,
-                    result={"artifacts": [str(a.artifact_id) for a in artifacts]},
+                    details={"task_type": task_state.definition.task_type, "attempt": task_state.attempt_number},
                 )
-                if decision.dispatch:
-                    pending_queue.extend(decision.dispatch)
-            else:
-                decision = self._workflow_engine.report_task_failure(
+
+                try:
+                    passed, artifacts, eval_res = await self.execute_task_definition(
+                        task_def=task_state.definition,
+                        workflow_id=handle.workflow_id,
+                        correlation_id=task_state.correlation_id,
+                        attempt_number=task_state.attempt_number,
+                    )
+                except Exception as exc:
+                    logger.error("Concurrent task %s crashed: %s", entry.task_id, exc, exc_info=True)
+                    self._observability.record(
+                        "worker_crash",
+                        workflow_id=handle.workflow_id,
+                        task_id=entry.task_id,
+                        status="failed",
+                        details={"error": str(exc)},
+                    )
+                    decision = self._workflow_engine.report_task_failure(
+                        workflow_id=handle.workflow_id,
+                        task_id=entry.task_id,
+                        error_code="WORKER_CRASH",
+                        error_message=str(exc),
+                    )
+                    return entry.task_id, False, [], None, list(decision.dispatch or [])
+
+                # Record automatic dependencies from workflow DAG + task input/artifacts
+                try:
+                    wf_deps = getattr(getattr(handle, "definition", None), "dependencies", []) or []
+                    upstream_ids = [
+                        d.upstream_task_id for d in wf_deps
+                        if getattr(d, "downstream_task_id", None) == entry.task_id
+                    ]
+                    upstream_map = {uid: "completed" for uid in upstream_ids}
+                    self._dependency_graph.record_context_dependencies(
+                        task_id=entry.task_id,
+                        workflow_id=handle.workflow_id,
+                        upstream_outputs=upstream_map or None,
+                    )
+                    for art in artifacts:
+                        self._dependency_graph.register_entity(
+                            f"artifact:{art.artifact_id}",
+                            entity_type=art.artifact_type.value,
+                            content=art.content_hash or art.name,
+                            task_id=entry.task_id,
+                        )
+                except Exception:
+                    pass
+
+                if passed:
+                    decision = self._workflow_engine.report_task_success(
+                        workflow_id=handle.workflow_id,
+                        task_id=entry.task_id,
+                        result={"artifacts": [str(a.artifact_id) for a in artifacts]},
+                    )
+                else:
+                    decision = self._workflow_engine.report_task_failure(
+                        workflow_id=handle.workflow_id,
+                        task_id=entry.task_id,
+                        error_code="EXECUTION_FAILED",
+                        error_message=eval_res.failures[0] if (eval_res and eval_res.failures) else "Execution failed",
+                    )
+
+                self._observability.record(
+                    "validation_result",
                     workflow_id=handle.workflow_id,
                     task_id=entry.task_id,
-                    error_code="EXECUTION_FAILED",
-                    error_message=eval_res.failures[0] if (eval_res and eval_res.failures) else "Execution failed",
+                    status="passed" if passed else "failed",
+                    details={"artifact_count": len(artifacts)},
                 )
-                if decision.dispatch:
-                    pending_queue.extend(decision.dispatch)
+                return entry.task_id, passed, artifacts, eval_res, list(decision.dispatch or [])
 
-            results.append((entry.task_id, passed, artifacts, eval_res))
+        while pending_queue:
+            batch = list(pending_queue)
+            pending_queue.clear()
+            outcomes = await asyncio.gather(*(_run_one(e) for e in batch))
+            for tid, passed, artifacts, eval_res, next_dispatches in outcomes:
+                results.append((tid, passed, artifacts, eval_res))
+                pending_queue.extend(next_dispatches)
 
         return results
 

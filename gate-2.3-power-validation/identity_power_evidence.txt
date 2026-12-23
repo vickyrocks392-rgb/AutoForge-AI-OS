@@ -1,0 +1,41 @@
+=== MODEL SHA256 ===
+1D9614638D18024D0FBB36575A15F1302A3ADF044DF10345688EC4F6E1C4FF32
+491400064
+=== RUNTIME SHA256 + VERSION ===
+AA2E1F5C67BE55F11BE26AE58D643A545CA07C6DE498F6F870330AC2F4DFEC73
+=== POWER ===
+Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)version: 0.4.1-dev (build 10964, commit b29c606e2)
+built with Clang 20.1.8 for Windows x86_64
+
+
+BatteryStatus            : 2
+EstimatedChargeRemaining : 93
+
+
+
+=== CPU/RAM ===
+
+
+Name                      : AMD Ryzen 3 7320U with Radeon Graphics         
+NumberOfCores             : 4
+NumberOfLogicalProcessors : 8
+MaxClockSpeed             : 2401
+CurrentClockSpeed         : 2401
+
+
+
+
+
+TotalVisibleMemorySize : 7596528
+FreePhysicalMemory     : 3972304
+
+
+
+
+
+Name         : C:\pagefile.sys
+CurrentUsage : 289
+PeakUsage    : 1314
+
+
+

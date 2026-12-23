@@ -166,10 +166,36 @@ class SpecializedLoop(EngineeringLoop):
 
         content = ""
         routing_info = "unknown"
+        is_real_output = False
+        replan_count = 0
+        max_replans = max(2, self._config.max_iterations)
 
-        if self._ai is None:
-            is_real_output = False
-        else:
+        while True:
+            had_inv, can_cont, inv_reason = self._check_and_reconcile_invalidation(context)
+            if had_inv:
+                if not can_cont:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason],
+                        qualitative_findings=inv_reason,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+
+            if self._ai is None:
+                is_real_output = False
+                break
+
             try:
                 from copy import copy
                 spec_ctx = copy(context)
@@ -190,8 +216,33 @@ class SpecializedLoop(EngineeringLoop):
                 content = ""
                 routing_info = f"error: {type(exc).__name__}: {exc}"
                 is_real_output = False
-            else:
-                is_real_output = self._is_real_ai_output(content)
+                break
+
+            # Safe checkpoint after LLM response, before recording artifact
+            had_inv_post, can_cont_post, inv_reason_post = self._check_and_reconcile_invalidation(context)
+            if had_inv_post:
+                if not can_cont_post:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason_post],
+                        qualitative_findings=inv_reason_post,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                continue
+
+            is_real_output = self._is_real_ai_output(content)
+            break
 
         produced_artifacts: list[ArtifactRecord] = []
         if is_real_output:
@@ -256,33 +307,73 @@ class ResearchLoop(SpecializedLoop):
         # Invoke real AI infrastructure for research
         brief_content = ""
         routing_info = "unknown"
+        is_real_output = False
+        replan_count = 0
+        max_replans = max(2, self._config.max_iterations)
 
-        if self._ai is None:
-            # No AI provider configured — configuration error, not false success
-            is_real_output = False
-        else:
+        while True:
+            had_inv, can_cont, inv_reason = self._check_and_reconcile_invalidation(context)
+            if had_inv:
+                if not can_cont:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason],
+                        qualitative_findings=inv_reason,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+
+            if self._ai is None:
+                is_real_output = False
+                break
             try:
-                # Build research-focused system context
                 research_context = self._build_research_context(context)
-
-                # Call the shared AI infrastructure
                 brief_content = await self._ai.generate_plan(research_context)
-
-                # Capture routing info from adapter if available
                 if hasattr(self._ai, 'last_execution_result') and self._ai.last_execution_result:
                     result = self._ai.last_execution_result
                     routing_info = f"{result.provider_id}/{result.model_id}"
                 else:
                     routing_info = "no-execution-result"
-
             except Exception as exc:
-                # AI invocation failed — do NOT substitute deterministic content
                 brief_content = ""
                 routing_info = f"error: {type(exc).__name__}: {exc}"
                 is_real_output = False
-            else:
-                # Evaluate: must have real AI output, not fallback
-                is_real_output = self._is_real_ai_output(brief_content)
+                break
+
+            had_inv_post, can_cont_post, inv_reason_post = self._check_and_reconcile_invalidation(context)
+            if had_inv_post:
+                if not can_cont_post:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason_post],
+                        qualitative_findings=inv_reason_post,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                continue
+
+            is_real_output = self._is_real_ai_output(brief_content)
+            break
 
         produced_artifacts: list[ArtifactRecord] = []
 
@@ -362,10 +453,39 @@ class ArchitectureLoop(SpecializedLoop):
         # Invoke real AI infrastructure for architecture
         proposal_content = ""
         routing_info = "unknown"
+        is_real_output = False
+        replan_count = 0
+        max_replans = max(2, self._config.max_iterations)
 
-        if self._ai is None:
-            is_real_output = False
-        else:
+        while True:
+            if is_cancelled and is_cancelled():
+                self._status = LoopStatus.CANCELLED
+                return False, [], EvaluationResult(status=EvaluationStatus.FAILED, failures=["Cancelled"])
+
+            had_inv, can_cont, inv_reason = self._check_and_reconcile_invalidation(context)
+            if had_inv:
+                if not can_cont:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason],
+                        qualitative_findings=inv_reason,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+
+            if self._ai is None:
+                is_real_output = False
+                break
             try:
                 arch_context = self._build_architecture_context(context)
                 proposal_content = await self._ai.generate_plan(arch_context)
@@ -375,14 +495,37 @@ class ArchitectureLoop(SpecializedLoop):
                     routing_info = f"{result.provider_id}/{result.model_id}"
                 else:
                     routing_info = "no-execution-result"
-
             except Exception as exc:
                 proposal_content = ""
                 routing_info = f"error: {type(exc).__name__}: {exc}"
                 is_real_output = False
-            else:
-                # Evaluate: must have real AI output
-                is_real_output = self._is_real_ai_output(proposal_content)
+                break
+
+            had_inv_post, can_cont_post, inv_reason_post = self._check_and_reconcile_invalidation(context)
+            if had_inv_post:
+                if not can_cont_post:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason_post],
+                        qualitative_findings=inv_reason_post,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                continue
+
+            # Evaluate: must have real AI output
+            is_real_output = self._is_real_ai_output(proposal_content)
+            break
 
         produced_artifacts: list[ArtifactRecord] = []
 
@@ -464,10 +607,39 @@ class PlanningLoop(SpecializedLoop):
         # Invoke real AI infrastructure for planning
         wbs_content = ""
         routing_info = "unknown"
+        is_real_output = False
+        replan_count = 0
+        max_replans = max(2, self._config.max_iterations)
 
-        if self._ai is None:
-            is_real_output = False
-        else:
+        while True:
+            if is_cancelled and is_cancelled():
+                self._status = LoopStatus.CANCELLED
+                return False, [], EvaluationResult(status=EvaluationStatus.FAILED, failures=["Cancelled"])
+
+            had_inv, can_cont, inv_reason = self._check_and_reconcile_invalidation(context)
+            if had_inv:
+                if not can_cont:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason],
+                        qualitative_findings=inv_reason,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+
+            if self._ai is None:
+                is_real_output = False
+                break
             try:
                 plan_context = self._build_planning_context(context)
                 wbs_content = await self._ai.generate_plan(plan_context)
@@ -477,14 +649,37 @@ class PlanningLoop(SpecializedLoop):
                     routing_info = f"{result.provider_id}/{result.model_id}"
                 else:
                     routing_info = "no-execution-result"
-
             except Exception as exc:
                 wbs_content = ""
                 routing_info = f"error: {type(exc).__name__}: {exc}"
                 is_real_output = False
-            else:
-                # Evaluate: must have real AI output
-                is_real_output = self._is_real_ai_output(wbs_content)
+                break
+
+            had_inv_post, can_cont_post, inv_reason_post = self._check_and_reconcile_invalidation(context)
+            if had_inv_post:
+                if not can_cont_post:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason_post],
+                        qualitative_findings=inv_reason_post,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                continue
+
+            # Evaluate: must have real AI output
+            is_real_output = self._is_real_ai_output(wbs_content)
+            break
 
         produced_artifacts: list[ArtifactRecord] = []
 
@@ -840,38 +1035,90 @@ class LegacyDiscoveryLoop(SpecializedLoop):
             iteration=1,
         )
 
-        model = LegacySystemModel(
-            system_id=str(uuid.uuid4()),
-            name=context.task_name,
-            description=context.task_description,
-        )
+        replan_count = 0
+        max_replans = max(2, self._config.max_iterations)
 
-        root = getattr(self._env.filesystem, "root", None)
-        files = []
-        if root and root.exists():
-            for p in root.rglob("*"):
-                if p.is_file():
-                    files.append(str(p.relative_to(root)))
-        for f in files:
-            content = self._env.filesystem.read_text(f)
-            analyzer = get_analyzer_for_file(content, f)
-            analysis = analyzer.analyze(content, f)
+        while True:
+            if is_cancelled and is_cancelled():
+                self._status = LoopStatus.CANCELLED
+                return False, [], EvaluationResult(status=EvaluationStatus.FAILED, failures=["Cancelled"])
 
-            lang = analysis.get("language", "UNKNOWN")
-            model.technologies[lang] = FactState.FACT
+            had_inv, can_cont, inv_reason = self._check_and_reconcile_invalidation(context)
+            if had_inv:
+                if not can_cont:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason],
+                        qualitative_findings=inv_reason,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
 
-            for sym in analysis.get("symbols", []):
-                ev = LegacyEvidence(
-                    evidence_id=str(uuid.uuid4())[:8],
-                    source_file=f,
-                    analyzer_id=analyzer.__class__.__name__,
-                    observation=f"Extracted symbol: {sym}",
-                    confidence=1.0,
-                )
-                model.record_evidence(ev)
+            model = LegacySystemModel(
+                system_id=str(uuid.uuid4()),
+                name=context.task_name,
+                description=context.task_description,
+            )
 
-            if "analysis_gap" in analysis:
-                model.record_gap("Technology Ingestion", analysis["analysis_gap"], severity="medium")
+            root = getattr(self._env.filesystem, "root", None)
+            files = []
+            if root and root.exists():
+                for p in root.rglob("*"):
+                    if p.is_file():
+                        files.append(str(p.relative_to(root)))
+            for f in files:
+                content = self._env.filesystem.read_text(f)
+                analyzer = get_analyzer_for_file(content, f)
+                analysis = analyzer.analyze(content, f)
+
+                lang = analysis.get("language", "UNKNOWN")
+                model.technologies[lang] = FactState.FACT
+
+                for sym in analysis.get("symbols", []):
+                    ev = LegacyEvidence(
+                        evidence_id=str(uuid.uuid4())[:8],
+                        source_file=f,
+                        analyzer_id=analyzer.__class__.__name__,
+                        observation=f"Extracted symbol: {sym}",
+                        confidence=1.0,
+                    )
+                    model.record_evidence(ev)
+
+                if "analysis_gap" in analysis:
+                    model.record_gap("Technology Ingestion", analysis["analysis_gap"], severity="medium")
+
+            had_inv_post, can_cont_post, inv_reason_post = self._check_and_reconcile_invalidation(context)
+            if had_inv_post:
+                if not can_cont_post:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason_post],
+                        qualitative_findings=inv_reason_post,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                continue
+            break
 
         model_art = self._artifacts.record_artifact(
             name="legacy_system_model.json",
@@ -951,30 +1198,82 @@ class BusinessRuleExtractionLoop(SpecializedLoop):
             iteration=1,
         )
 
-        root = getattr(self._env.filesystem, "root", None)
-        files = []
-        if root and root.exists():
-            for p in root.rglob("*"):
-                if p.is_file():
-                    files.append(str(p.relative_to(root)))
-        rules = []
-        for f in files:
-            content = self._env.filesystem.read_text(f)
-            if "IF" in content or "compute" in content:
-                ev = LegacyEvidence(
-                    evidence_id=str(uuid.uuid4())[:8],
-                    source_file=f,
-                    analyzer_id="BusinessRulesAnalyst",
-                    observation="Calculation logic matching IF/COMPUTE statements",
-                    confidence=0.9,
-                )
-                rule = BusinessRule(
-                    rule_id=f"rule_{len(rules) + 1}",
-                    statement=f"Calculate output values using rules defined in {f}",
-                    evidence=[ev],
-                    state=FactState.FACT,
-                )
-                rules.append(rule)
+        replan_count = 0
+        max_replans = max(2, self._config.max_iterations)
+
+        while True:
+            if is_cancelled and is_cancelled():
+                self._status = LoopStatus.CANCELLED
+                return False, [], EvaluationResult(status=EvaluationStatus.FAILED, failures=["Cancelled"])
+
+            had_inv, can_cont, inv_reason = self._check_and_reconcile_invalidation(context)
+            if had_inv:
+                if not can_cont:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason],
+                        qualitative_findings=inv_reason,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+
+            root = getattr(self._env.filesystem, "root", None)
+            files = []
+            if root and root.exists():
+                for p in root.rglob("*"):
+                    if p.is_file():
+                        files.append(str(p.relative_to(root)))
+            rules = []
+            for f in files:
+                content = self._env.filesystem.read_text(f)
+                if "IF" in content or "compute" in content:
+                    ev = LegacyEvidence(
+                        evidence_id=str(uuid.uuid4())[:8],
+                        source_file=f,
+                        analyzer_id="BusinessRulesAnalyst",
+                        observation="Calculation logic matching IF/COMPUTE statements",
+                        confidence=0.9,
+                    )
+                    rule = BusinessRule(
+                        rule_id=f"rule_{len(rules) + 1}",
+                        statement=f"Calculate output values using rules defined in {f}",
+                        evidence=[ev],
+                        state=FactState.FACT,
+                    )
+                    rules.append(rule)
+
+            had_inv_post, can_cont_post, inv_reason_post = self._check_and_reconcile_invalidation(context)
+            if had_inv_post:
+                if not can_cont_post:
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason_post],
+                        qualitative_findings=inv_reason_post,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                replan_count += 1
+                if replan_count > max_replans:
+                    msg = "Exceeded maximum invalidation re-plan attempts."
+                    eval_res = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[msg],
+                        qualitative_findings=msg,
+                    )
+                    self._status = LoopStatus.FAILED
+                    return False, [], eval_res
+                continue
+            break
 
         rules_art = self._artifacts.record_artifact(
             name="business_rules_list.json",

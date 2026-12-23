@@ -117,9 +117,17 @@ class PowerEngine(ABC):
         self,
         event_sink: Optional[Callable[[Dict[str, Any]], None]] = None,
         risk_evaluator: Optional[PowerEngineRiskEvaluator] = None,
+        cancellation_lookup: Optional[Callable[[Optional[str], Optional[str]], Any]] = None,
     ):
         self.event_sink = event_sink
         self.risk_evaluator = risk_evaluator or PowerEngineRiskEvaluator()
+        self._cancellation_lookup = cancellation_lookup
+
+    def set_cancellation_lookup(
+        self, lookup: Optional[Callable[[Optional[str], Optional[str]], Any]]
+    ) -> None:
+        """Attach a transient cooperative cancellation lookup callback."""
+        self._cancellation_lookup = lookup
 
     def _emit_event(self, event_type: str, payload: Dict[str, Any]) -> None:
         enriched = dict(payload)
@@ -206,7 +214,14 @@ class PowerEngine(ABC):
         repair_cycles = 0
 
         for stage_enum, stage_fn in stages:
-            cancel_tok = (getattr(spec, "custom_parameters", None) or {}).get("cancellation_token")
+            cancel_tok = None
+            if self._cancellation_lookup is not None:
+                try:
+                    cancel_tok = self._cancellation_lookup(ctx.execution_id, ctx.project_id)
+                except Exception:
+                    cancel_tok = None
+            if cancel_tok is None:
+                cancel_tok = (getattr(spec, "custom_parameters", None) or {}).get("cancellation_token")
             if cancel_tok is not None and getattr(cancel_tok, "is_cancelled", lambda: False)():
                 if hasattr(cancel_tok, "acknowledge"):
                     cancel_tok.acknowledge()

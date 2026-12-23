@@ -11,6 +11,7 @@ The event model is designed to be transported by the Event Bus
 """
 
 from autoforge_events.base import BaseEvent
+from autoforge_events.cancellation import CancellationLookup, CancellationSignal
 from autoforge_events.event_types import EventCategory, EventType
 
 from autoforge_events.project_events import (
@@ -73,9 +74,17 @@ from autoforge_events.workload_events import (
     WorkloadCleanupCompleted,
 )
 
+from autoforge_events.invalidation_events import (
+    ContextRefreshed,
+    EntityInvalidated,
+    EntityRevalidated,
+)
+
 __all__ = [
     # Base
     "BaseEvent",
+    "CancellationLookup",
+    "CancellationSignal",
     # Enums
     "EventCategory",
     "EventType",
@@ -127,4 +136,8 @@ __all__ = [
     "WorkloadResourceLimit",
     "WorkloadSecretAccessBlocked",
     "WorkloadCleanupCompleted",
+    # Dependency & Invalidation events
+    "ContextRefreshed",
+    "EntityInvalidated",
+    "EntityRevalidated",
 ]

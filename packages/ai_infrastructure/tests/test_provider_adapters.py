@@ -216,6 +216,190 @@ class TestOpenAICompatibleProviderAdapter:
         assert "sk-secret-token" not in repr(adapter)
         assert "sk-secret-token" not in str(adapter)
 
+    @pytest.mark.asyncio
+    async def test_openai_list_installed_models_uses_get_without_body(self, monkeypatch):
+        captured: dict = {}
+
+        class _FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "object": "list",
+                    "data": [
+                        {"id": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"},
+                        {"name": "secondary-model"},
+                        {"model": "tertiary-model"},
+                        "ignored-non-dict",
+                    ],
+                }).encode("utf-8")
+
+        def fake_urlopen(req, timeout):
+            captured["url"] = req.full_url
+            captured["method"] = req.get_method()
+            captured["data"] = req.data
+            captured["headers"] = dict(req.header_items())
+            captured["timeout"] = timeout
+            return _FakeResponse()
+
+        monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+        adapter = OpenAICompatibleProviderAdapter(
+            provider_id="local-mac-mini-m6",
+            base_url="http://127.0.0.1:19801/v1",
+        )
+        models = await adapter.list_installed_models(timeout=4.0)
+
+        assert models == [
+            "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "secondary-model",
+            "tertiary-model",
+        ]
+        assert captured["url"] == "http://127.0.0.1:19801/v1/models"
+        assert captured["method"] == "GET"
+        assert captured["data"] is None
+        assert "Content-type" not in captured["headers"]
+        assert captured["timeout"] == 4.0
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "malformed_body",
+        [
+            ["not-a-dict"],
+            "raw-string",
+            {"data": "not-a-list"},
+            {"models": 123},
+            {"data": [{"other": "no-id"}]},
+            None,
+        ],
+    )
+    async def test_openai_list_installed_models_handles_malformed_responses(self, malformed_body):
+        def fake_client(endpoint, payload, timeout, method="POST"):
+            assert endpoint == "/models"
+            assert method == "GET"
+            return malformed_body
+
+        adapter = OpenAICompatibleProviderAdapter(
+            provider_id="local-mac-mini-m6",
+            base_url="http://127.0.0.1:19801/v1",
+            http_client=fake_client,
+        )
+        assert await adapter.list_installed_models() == []
+
+    @pytest.mark.asyncio
+    async def test_openai_list_installed_models_handles_connection_failure(self, monkeypatch):
+        def failing_urlopen(req, timeout):
+            raise ConnectionRefusedError("connection refused")
+
+        monkeypatch.setattr("urllib.request.urlopen", failing_urlopen)
+
+        adapter = OpenAICompatibleProviderAdapter(
+            provider_id="local-mac-mini-m6",
+            base_url="http://127.0.0.1:19999/v1",
+        )
+        assert await adapter.list_installed_models(timeout=1.5) == []
+        assert await adapter.check_health(timeout=1.5) is False
+
+    @pytest.mark.asyncio
+    async def test_openai_check_health_accepts_timeout_and_uses_get(self, monkeypatch):
+        seen: dict = {}
+
+        class _FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"data": [{"id": "model-a"}]}).encode("utf-8")
+
+        def fake_urlopen(req, timeout):
+            seen["method"] = req.get_method()
+            seen["timeout"] = timeout
+            seen["data"] = req.data
+            return _FakeResponse()
+
+        monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+        adapter = OpenAICompatibleProviderAdapter(
+            provider_id="local-mac-mini-m6",
+            base_url="http://127.0.0.1:19801/v1",
+        )
+        assert await adapter.check_health(timeout=3.0) is True
+        assert seen == {"method": "GET", "timeout": 3.0, "data": None}
+
+    @pytest.mark.asyncio
+    async def test_openai_chat_completions_still_uses_post_with_body(self, monkeypatch):
+        seen: dict = {}
+
+        class _FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "choices": [{"message": {"role": "assistant", "content": "OK"}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 5, "completion_tokens": 1, "total_tokens": 6},
+                }).encode("utf-8")
+
+        def fake_urlopen(req, timeout):
+            seen["url"] = req.full_url
+            seen["method"] = req.get_method()
+            seen["data"] = json.loads(req.data.decode("utf-8"))
+            seen["content_type"] = req.get_header("Content-type")
+            return _FakeResponse()
+
+        monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+        adapter = OpenAICompatibleProviderAdapter(
+            provider_id="local-mac-mini-m6",
+            base_url="http://127.0.0.1:19801/v1",
+        )
+        res = await adapter.execute(
+            ExecutionRequest(payload={"prompt": "Reply OK"}, parameters={"max_tokens": 4}),
+            ExecutionTarget(model_id="test-model", provider_id="local-mac-mini-m6"),
+        )
+        assert res["content"] == "OK"
+        assert seen["url"] == "http://127.0.0.1:19801/v1/chat/completions"
+        assert seen["method"] == "POST"
+        assert seen["content_type"] == "application/json"
+        assert seen["data"]["model"] == "test-model"
+
+    @pytest.mark.asyncio
+    async def test_openai_three_arg_http_client_remains_compatible(self):
+        calls: list = []
+
+        def legacy_three_arg_client(endpoint, payload, timeout):
+            calls.append((endpoint, payload, timeout))
+            if endpoint == "/models":
+                return {"data": [{"id": "legacy-model"}]}
+            return {
+                "choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+            }
+
+        adapter = OpenAICompatibleProviderAdapter(
+            provider_id="local-m1",
+            base_url="http://127.0.0.1:19801/v1",
+            http_client=legacy_three_arg_client,
+        )
+        assert await adapter.check_health(timeout=2.5) is True
+        res = await adapter.execute(
+            ExecutionRequest(payload={"prompt": "hi"}),
+            ExecutionTarget(model_id="legacy-model", provider_id="local-m1"),
+        )
+        assert res["content"] == "ok"
+        assert calls[0] == ("/models", {}, 2.5)
+        assert calls[1][0] == "/chat/completions"
+
 
 class TestAnthropicProviderAdapter:
     @pytest.mark.asyncio

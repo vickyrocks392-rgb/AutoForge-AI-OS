@@ -1,0 +1,47 @@
+{
+  "gate": "Phase 20-C Gate 3",
+  "status": "PASS",
+  "subgates": {
+    "Gate 3A (Canonical Ingress)": "PASS",
+    "Gate 3B (Artifact Integrity)": "PASS",
+    "Gate 3C (Packaging & Reproducibility)": "PASS",
+    "Gate 3D (Independent Verification)": "PASS",
+    "Gate 3E (Delivery Contract)": "PASS"
+  },
+  "identifiers": {
+    "execution_id": "exec-int-06204dd7",
+    "project_id": "418f4282-3329-485f-bd8e-b4bbce00b3b1",
+    "timestamp": "20261016_004504",
+    "request_sha256": "0f7f3953395cca95a443e5143523653f6933b56d15d97d582351edfd768320e3"
+  },
+  "git": {
+    "commit": "d14fb0ca9f24c307e3fde373baab70a63f43a9b4",
+    "branch": "main"
+  },
+  "delivery": {
+    "delivery_dir": "/Users/kalachanddash/Developer/AutoForge-AI-OS/benchmarks/workspace/gate3_run_20261016_004504/deliveries/apex-finops-agent/delivery-72c46691",
+    "archive_path": "/Users/kalachanddash/Developer/AutoForge-AI-OS/benchmarks/workspace/gate3_run_20261016_004504/deliveries/apex-finops-agent/delivery-72c46691.tar.gz",
+    "archive_sha256": "d08a51cc1a09dd61255bda46daaddb370cfa0d7b951814f03417d4cf0c4859c3",
+    "manifest_signature": "ba5f628f731d1a24e8c3950f2096f92046bc02812736e6a542d7316567fde196",
+    "files_count": 30,
+    "total_bytes": 113453
+  },
+  "reproducibility": {
+    "reproducible": true,
+    "byte_identical": true,
+    "test_archive_sha256": "d08a51cc1a09dd61255bda46daaddb370cfa0d7b951814f03417d4cf0c4859c3"
+  },
+  "extracted_verification": {
+    "files_verified": 30,
+    "checksum_mismatches": 0,
+    "compilation_errors": 0,
+    "customer_tests_run": 10,
+    "customer_tests_passed": 10
+  },
+  "timings": {
+    "start_time": "2026-10-16T00:45:04.983182+00:00",
+    "end_time": "2026-10-16T00:45:21.108800+00:00",
+    "total_duration_seconds": 16.125618,
+    "canonical_execution_duration": 15.695938458084129
+  }
+}

@@ -601,23 +601,62 @@ class KernelExecutionEngineAdapter(KernelExecutionEngineABC):
         # ``input_data`` was already decorated with the declared verification
         # command above, so the TaskDefinition carries it into the real worker
         # contract (``WorkforceWorker.execute_task``) unchanged.
+        task_meta: dict[str, Any] = {}
+        exec_id = context.get("execution_id")
+        if exec_id:
+            task_meta["execution_id"] = str(exec_id)
+        if project_id:
+            task_meta["project_id"] = str(project_id)
+        raw_corr = context.get("correlation_id")
+        corr_uuid: uuid.UUID | None = None
+        if raw_corr:
+            try:
+                corr_uuid = raw_corr if isinstance(raw_corr, uuid.UUID) else uuid.UUID(str(raw_corr))
+                task_meta["correlation_id"] = str(corr_uuid)
+            except (ValueError, TypeError):
+                corr_uuid = None
+
+        proj_uuid: uuid.UUID | None = None
+        if project_id:
+            try:
+                proj_uuid = project_id if isinstance(project_id, uuid.UUID) else uuid.UUID(str(project_id))
+            except (ValueError, TypeError):
+                proj_uuid = None
+
+        c5_meta = context.get("c5") or {}
+        attempt_number = int(c5_meta.get("attempts_so_far", 0)) + 1
+
         task_def = TaskDefinition(
             task_id=task_id,
             name=task_name,
             description=description,
             task_type=loop_type,
             input_data=input_data,
+            metadata=task_meta,
         )
 
         wf_id_raw = context.get("workflow_id")
         wf_id = uuid.UUID(wf_id_raw) if wf_id_raw else uuid.uuid4()
 
         try:
-            passed, artifacts, eval_res = await self.concrete_engine.execute_task_definition(
-                task_def=task_def,
-                workflow_id=wf_id,
-                worker_type=worker_type,
-            )
+            import inspect
+            exec_fn = self.concrete_engine.execute_task_definition
+            sig_params = inspect.signature(exec_fn).parameters
+            accepts_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
+            call_kwargs: dict[str, Any] = {
+                "task_def": task_def,
+                "workflow_id": wf_id,
+            }
+            for k, v in (
+                ("project_id", proj_uuid),
+                ("correlation_id", corr_uuid),
+                ("execution_id", str(exec_id) if exec_id else None),
+                ("attempt_number", attempt_number),
+                ("worker_type", worker_type),
+            ):
+                if accepts_varkw or k in sig_params:
+                    call_kwargs[k] = v
+            passed, artifacts, eval_res = await exec_fn(**call_kwargs)
 
             status = "complete" if passed else "remediate"
             return {

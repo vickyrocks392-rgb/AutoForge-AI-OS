@@ -71,6 +71,11 @@ class WorkerDispatcher:
 
         self._active_workers: dict[str, EngineeringWorker] = {}
         self._worker_counter = 0
+        self._cancellation_lookup: Any | None = None
+
+    def set_cancellation_lookup(self, lookup: Any | None) -> None:
+        """Attach a transient cooperative cancellation lookup callback."""
+        self._cancellation_lookup = lookup
 
     @property
     def active_worker_count(self) -> int:
@@ -121,6 +126,7 @@ class WorkerDispatcher:
         task_def: TaskDefinition,
         *,
         workflow_id: uuid.UUID | None = None,
+        project_id: uuid.UUID | None = None,
         correlation_id: uuid.UUID | None = None,
         attempt_number: int = 1,
         worker_type: WorkerType | None = None,
@@ -142,6 +148,7 @@ class WorkerDispatcher:
                 task_def=task_def,
                 workspace_root=self._env.root,
                 workflow_id=workflow_id,
+                project_id=project_id,
                 correlation_id=correlation_id,
                 attempt_number=attempt_number,
                 rag_engine=self._rag_engine,
@@ -159,12 +166,15 @@ class WorkerDispatcher:
                 task_def=task_def,
                 workspace_root=self._env.root,
                 workflow_id=workflow_id,
+                project_id=project_id,
                 correlation_id=correlation_id,
                 attempt_number=attempt_number,
                 rag_engine=self._rag_engine,
             )
 
-        passed, artifacts, eval_res = await worker.execute_task(context)
+        passed, artifacts, eval_res = await worker.execute_task(
+            context, cancellation_lookup=self._cancellation_lookup
+        )
         return passed, artifacts, eval_res, worker
 
     def cancel_worker(self, worker_id: str, reason: str = "Cancelled by dispatcher") -> None:

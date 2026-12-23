@@ -107,6 +107,7 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
         self._router = router or (getattr(capacity_router, "router_service", None) if capacity_router else None)
         self._executor = model_executor
         self._allow_fallback = allow_deterministic_fallback
+        self._cancellation_lookup: Any = None
         self._last_execution_result: ExecutionResult | None = None
         self._execution_history: list[ExecutionResult] = []
         # Gate 4B: content-free proof of which prompt-assembly path the last
@@ -118,6 +119,35 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
             "budget_source": "",
             "context_window_tokens": 0,
         }
+
+    def set_cancellation_lookup(self, lookup: Any) -> None:
+        """Attach a transient cancellation lookup callable ``(execution_id, project_id) -> token | None``."""
+        self._cancellation_lookup = lookup
+
+    def _build_execution_request(
+        self,
+        payload: dict[str, Any],
+        parameters: dict[str, Any],
+        context: ExecutionContext,
+        stage: str,
+    ) -> ExecutionRequest:
+        """Build an ExecutionRequest with correlated execution metadata (never embedding live tokens)."""
+        params = dict(parameters)
+        execution_id = getattr(context, "execution_id", None)
+        project_id = getattr(context, "project_id", None)
+        correlation_id = getattr(context, "correlation_id", None)
+        attempt_number = getattr(context, "attempt_number", None)
+        if execution_id:
+            params["execution_id"] = execution_id
+        if project_id:
+            params["project_id"] = project_id
+        if correlation_id:
+            params["correlation_id"] = correlation_id
+        if stage:
+            params["stage"] = stage
+        if attempt_number is not None:
+            params["attempt_number"] = int(attempt_number)
+        return ExecutionRequest(payload=payload, parameters=params)
 
     @property
     def last_prompt_observability(self) -> dict[str, Any]:
@@ -461,9 +491,11 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
                 },
             )
             canonical = bool(payload.pop("_canonical", False))
-            req = ExecutionRequest(
+            req = self._build_execution_request(
                 payload=payload,
                 parameters={"temperature": 0.2, "max_tokens": int(max_toks)},
+                context=context,
+                stage="PLAN",
             )
             routing = self._build_routing_request(
                 context, default_capability=CapabilityIds.REASONING
@@ -531,9 +563,20 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
                 },
             )
             canonical = bool(payload.pop("_canonical", False))
-            req = ExecutionRequest(
+            impl_params: dict[str, Any] = {
+                "temperature": 0.1,
+                "structured_output": True,
+                "max_tokens": int(
+                    context.effective_model_requirements.get("max_tokens")
+                    or context.effective_model_requirements.get("max_output_tokens")
+                    or 2048
+                ),
+            }
+            req = self._build_execution_request(
                 payload=payload,
-                parameters={"temperature": 0.1, "structured_output": True},
+                parameters=impl_params,
+                context=context,
+                stage="IMPLEMENT",
             )
             routing = self._build_routing_request(
                 context, default_capability=CapabilityIds.CODE_GENERATION
@@ -548,12 +591,13 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
                 
                 # Check for file_edits in top-level output or structured_output
                 edits = out.get("file_edits")
-                if not edits and isinstance(out.get("structured_output"), dict):
-                    edits = out["structured_output"].get("file_edits")
-                elif not edits and isinstance(out.get("structured_output"), list):
+                if edits is None and isinstance(out.get("structured_output"), dict):
+                    so = out["structured_output"]
+                    edits = so.get("file_edits") if "file_edits" in so else so.get("files")
+                elif edits is None and isinstance(out.get("structured_output"), list):
                     edits = out["structured_output"]
 
-                if isinstance(edits, list) and edits:
+                if isinstance(edits, list):
                     return [
                         {"path": str(e.get("path", "")), "content": str(e.get("content", ""))}
                         for e in edits
@@ -618,9 +662,11 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
                 },
             )
             canonical = bool(payload.pop("_canonical", False))
-            req = ExecutionRequest(
+            req = self._build_execution_request(
                 payload=payload,
                 parameters={"temperature": 0.1, "structured_output": True},
+                context=context,
+                stage="DIAGNOSE",
             )
             routing = self._build_routing_request(
                 context, default_capability=CapabilityIds.REASONING
@@ -777,9 +823,11 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
             )
             if max_toks:
                 params["max_tokens"] = int(max_toks)
-            req = ExecutionRequest(
+            req = self._build_execution_request(
                 payload=payload,
                 parameters=params,
+                context=context,
+                stage="REPAIR",
             )
             routing = self._build_routing_request(
                 context, default_capability=CapabilityIds.CODE_GENERATION

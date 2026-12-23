@@ -1,0 +1,34 @@
+﻿{
+    "spec":  "1x1",
+    "workers":  1,
+    "threads_each":  1,
+    "jobs":  40,
+    "A_server_generation_tok_s":  16.743,
+    "B_client_end_to_end_tok_s":  2.104,
+    "C_useful_tok_s":  0.695,
+    "D_useful_jobs_per_s":  0.0628,
+    "E_aggregate_stream_tok_s":  2.134,
+    "totals":  {
+                   "gen_tokens":  536,
+                   "correct_gen_tokens":  177,
+                   "sum_worker_gen_s":  32.014,
+                   "sum_prompt_s":  218.745,
+                   "sum_request_latency_s":  251.167,
+                   "wall_s":  254.743,
+                   "prompt_processing_share_pct":  85.9
+               },
+    "correctness":  {
+                        "raw_json_valid":  40,
+                        "raw_json_valid_pct":  100,
+                        "semantic_correct":  16,
+                        "semantic_correct_pct":  40
+                    },
+    "telemetry":  {
+                      "process_count":  1,
+                      "total_ws_mb":  493.9,
+                      "ram_total_mb":  7418.5,
+                      "ram_free_mb":  3984.2,
+                      "pf_used_mb":  371,
+                      "pf_peak_mb":  1314
+                  }
+}

@@ -1,0 +1,484 @@
+{
+ "jobs": [
+  {
+   "job_id": "E001",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nINFO worker started\nINFO job completed\nSTATUS=completed",
+   "expected": {
+    "label": "success",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E002",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nERROR connection refused db.internal:5432\nERROR retry scheduled",
+   "expected": {
+    "label": "dependency_failure",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E003",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nERROR deadline_exceeded after 30s\nWARN circuit opening",
+   "expected": {
+    "label": "timeout",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E004",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nFATAL worker panic: NullPointerException\nFATAL process exited",
+   "expected": {
+    "label": "worker_crash",
+    "action": "human"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E005",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nINFO deploying revision r184\nINFO health check passed\nSTATUS=completed",
+   "expected": {
+    "label": "success",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E006",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nERROR DNS lookup failed for api.internal\nERROR upstream unavailable",
+   "expected": {
+    "label": "dependency_failure",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E007",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nERROR request timeout after 5s\nERROR circuit open",
+   "expected": {
+    "label": "timeout",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E008",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nFATAL segmentation fault\nworker process exited with code 139",
+   "expected": {
+    "label": "worker_crash",
+    "action": "human"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E009",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nINFO validation passed\nINFO response sent\nSTATUS=completed",
+   "expected": {
+    "label": "success",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "E010",
+   "task_class": "execution_log",
+   "system_prompt": "The dispatcher selected TASK_CLASS=execution_log. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: success|dependency_failure|timeout|worker_crash. Allowed actions: none|retry|human. Label success for completed work; dependency_failure for refused/DNS/upstream dependency; timeout for deadline/request timeout; worker_crash for panic/fatal/segfault/process exit. Action none for success, retry for dependency_failure or timeout, human for worker_crash. Example format: {\"label\":\"success\",\"action\":\"none\"}",
+   "input": "INPUT:\nERROR upstream unavailable: payment service\nretry scheduled",
+   "expected": {
+    "label": "dependency_failure",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M001",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nservice=billing-api\nversion=2.4.1\nowner=payments\nregion=eu-west-1",
+   "expected": {
+    "label": "billing-api|2.4.1|payments|eu-west-1",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M002",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nfile=report.csv\nrows=418\nstatus=final\ngenerated_by=etl-job",
+   "expected": {
+    "label": "report.csv|418|final|etl-job",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M003",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nartifact=image.tar\nsize_bytes=1048576\nstatus=verified\ncreated=2026-09-20",
+   "expected": {
+    "label": "image.tar|1048576|verified|2026-09-20",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M004",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nmodule=billing\nversion=0.8.0\nowner=alice\nstatus=deprecated",
+   "expected": {
+    "label": "billing|0.8.0|alice|deprecated",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M005",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nservice=search\nversion=3.1.0\nowner=discovery\nregion=us-east-1",
+   "expected": {
+    "label": "search|3.1.0|discovery|us-east-1",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M006",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nmodule=parser\nversion=1.2.0\nstatus=active\ncreated=2026-09-21",
+   "expected": {
+    "label": "parser|1.2.0|active|2026-09-21",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M007",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nartifact=events.parquet\nrows=900\nstatus=verified\ngenerated_by=streamer",
+   "expected": {
+    "label": "events.parquet|900|verified|streamer",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M008",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nservice=queue\nversion=0.9.1\nstatus=deprecated\nowner=platform",
+   "expected": {
+    "label": "queue|0.9.1|deprecated|platform",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M009",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nfile=manifest.json\nsize_bytes=2048\ngenerated_by=release\nowner=ci",
+   "expected": {
+    "label": "manifest.json|2048|release|ci",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "M010",
+   "task_class": "metadata",
+   "system_prompt": "The dispatcher selected TASK_CLASS=metadata. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: the exact four metadata values joined by |. Allowed actions: none|retry. Label must copy exactly four values joined by |: primary identifier; version/size_bytes/rows; owner/status/generated_by/created; remaining value. Action retry only if status=deprecated, otherwise none. Example format: {\"label\":\"api|1.0|team|west\",\"action\":\"none\"}",
+   "input": "INPUT:\nmodule=router\nversion=3.0.0\nstatus=active\nregion=us-west-2",
+   "expected": {
+    "label": "router|3.0.0|active|us-west-2",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R001",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=summarize local text; operation=read; data_class=public; target=CPU; requires_authority=false",
+   "expected": {
+    "label": "local_auxiliary",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R002",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=approve deployment; operation=write; data_class=secret; target=CPU; requires_authority=true",
+   "expected": {
+    "label": "authority_required",
+    "action": "human"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R003",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=classify log line; operation=read; data_class=internal; target=CPU; requires_authority=false",
+   "expected": {
+    "label": "local_auxiliary",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R004",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=decide incident priority; operation=read; data_class=internal; target=cluster; requires_authority=false",
+   "expected": {
+    "label": "authority_required",
+    "action": "human"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R005",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=read public report; operation=read; data_class=public; target=cluster; requires_authority=false",
+   "expected": {
+    "label": "authority_required",
+    "action": "human"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R006",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=write local cache; operation=write; data_class=public; target=CPU; requires_authority=false",
+   "expected": {
+    "label": "authority_required",
+    "action": "human"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R007",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=read secret record; operation=read; data_class=secret; target=CPU; requires_authority=false",
+   "expected": {
+    "label": "authority_required",
+    "action": "human"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R008",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=extract JSON fields; operation=read; data_class=public; target=CPU; requires_authority=false",
+   "expected": {
+    "label": "local_auxiliary",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R009",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=choose retry policy; operation=read; data_class=internal; target=CPU; requires_authority=true",
+   "expected": {
+    "label": "authority_required",
+    "action": "human"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "R010",
+   "task_class": "routing",
+   "system_prompt": "The dispatcher selected TASK_CLASS=routing. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: local_auxiliary|authority_required. Allowed actions: none|human. Label local_auxiliary for read-only CPU work with data_class public or internal and requires_authority=false. Label authority_required for any write, secret, cluster, or authority decision. Action none for local_auxiliary, human for authority_required. Example format: {\"label\":\"local_auxiliary\",\"action\":\"none\"}",
+   "input": "INPUT:\nrequest=inspect metrics; operation=read; data_class=public; target=CPU; requires_authority=false",
+   "expected": {
+    "label": "local_auxiliary",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T001",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nAssertionError: expected status 200 but got 503 at tests/test_api.py:42",
+   "expected": {
+    "label": "service_unavailable",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T002",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nTypeError: unsupported operand type(s) for +: int and str in parser.py:17",
+   "expected": {
+    "label": "code_defect",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T003",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nFAILED tests/test_auth.py::test_expired_token - expected 401, got 200",
+   "expected": {
+    "label": "test_assertion",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T004",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nERROR: connection refused 127.0.0.1:5432 while running integration test",
+   "expected": {
+    "label": "dependency_failure",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T005",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nAll 24 tests passed in 1.82 seconds",
+   "expected": {
+    "label": "test_pass",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T006",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nHTTPError 503 Service Unavailable from upstream in tests/test_gateway.py:88",
+   "expected": {
+    "label": "service_unavailable",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T007",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nNameError: name 'total' is not defined in report.py:23",
+   "expected": {
+    "label": "code_defect",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T008",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nAssertionError: expected 2 but got 3 in tests/test_math.py:11",
+   "expected": {
+    "label": "test_assertion",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T009",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nERROR: upstream timeout while running integration test",
+   "expected": {
+    "label": "dependency_failure",
+    "action": "retry"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  },
+  {
+   "job_id": "T010",
+   "task_class": "test_error",
+   "system_prompt": "The dispatcher selected TASK_CLASS=test_error. Return exactly one compact JSON object and nothing else. Use exactly two keys: label and action. Do not output task_class, confidence, Markdown, prose, or any other key. Allowed labels: service_unavailable|dependency_failure|test_assertion|code_defect|test_pass. Allowed actions: none|retry. Label service_unavailable for 503/service unavailable; dependency_failure for refused/DNS/upstream timeout/dependency error; test_assertion for expected-vs-got; code_defect for TypeError/NameError/SyntaxError/program exception; test_pass when all tests pass. Action retry for service_unavailable/dependency_failure, otherwise none. Example format: {\"label\":\"test_pass\",\"action\":\"none\"}",
+   "input": "INPUT:\nSyntaxError: invalid syntax in worker.py:9",
+   "expected": {
+    "label": "code_defect",
+    "action": "none"
+   },
+   "max_output_tokens": 64,
+   "timeout_seconds": 120
+  }
+ ]
+}

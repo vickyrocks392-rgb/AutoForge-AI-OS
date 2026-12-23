@@ -236,6 +236,7 @@ class Kernel:
         project_lifecycle_manager: ProjectLifecycleManager | None = None,
         recovery_module: RecoveryModule | None = None,
         learning_engine: Any | None = None,
+        cancellation_lookup: Any | None = None,
     ):
         """
         Initialize the Kernel.
@@ -286,6 +287,7 @@ class Kernel:
         self.project_lifecycle_manager = project_lifecycle_manager
         self.recovery_module = recovery_module
         self.learning_engine = learning_engine
+        self._cancellation_lookup = cancellation_lookup
 
         # Active projects tracking
         self.active_projects: dict[uuid.UUID, dict[str, Any]] = {}
@@ -505,7 +507,9 @@ class Kernel:
                 )
 
         # Step 4 & 5: Orchestration -> Execution Engine -> Engineering Loops
-        cancel_token = (request.configuration or {}).get("cancellation_token")
+        cancel_token = self._resolve_cancellation_token(execution_id, project_id) or (
+            request.configuration or {}
+        ).get("cancellation_token")
         if cancel_token is not None and getattr(cancel_token, "is_cancelled", lambda: False)():
             if hasattr(cancel_token, "acknowledge"):
                 cancel_token.acknowledge()
@@ -993,6 +997,25 @@ class Kernel:
             await self.runtime_lifecycle_manager.start()
         else:
             self.status = KernelRuntimeStatus.READY
+
+    def set_cancellation_lookup(self, lookup: Any | None) -> None:
+        """Attach a transient cooperative cancellation lookup callback."""
+        self._cancellation_lookup = lookup
+
+    def _resolve_cancellation_token(
+        self, execution_id: Any = None, project_id: Any = None
+    ) -> Any:
+        if self._cancellation_lookup is not None:
+            try:
+                tok = self._cancellation_lookup(
+                    str(execution_id) if execution_id else None,
+                    str(project_id) if project_id else None,
+                )
+                if tok is not None:
+                    return tok
+            except Exception:
+                pass
+        return None
 
     async def pause_runtime(self, reason: str) -> None:
         """

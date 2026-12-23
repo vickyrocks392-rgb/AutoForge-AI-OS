@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from autoforge_events.base import BaseEvent as DomainBaseEvent
+from autoforge_events.cancellation import CancellationLookup
 from autoforge_events.event_types import EventCategory, EventType
 
 from autoforge_event_platform import EventPlatform
@@ -233,6 +234,27 @@ class AutoForgeSystem:
         await self.kernel.shutdown(reason)
         self.runtime.stop(reason)
 
+    def set_cancellation_lookup(self, lookup: CancellationLookup | None) -> None:
+        """Attach or replace the transient cooperative cancellation lookup across all layers."""
+        if hasattr(self.kernel, "set_cancellation_lookup"):
+            self.kernel.set_cancellation_lookup(lookup)
+        if self.orchestration_engine and hasattr(self.orchestration_engine, "set_cancellation_lookup"):
+            self.orchestration_engine.set_cancellation_lookup(lookup)
+        k_exec = getattr(self.kernel, "execution_engine", None)
+        if k_exec and hasattr(k_exec, "set_cancellation_lookup"):
+            k_exec.set_cancellation_lookup(lookup)
+        if self.capability_router and hasattr(self.capability_router, "set_cancellation_lookup"):
+            self.capability_router.set_cancellation_lookup(lookup)
+        if self.execution_engine and hasattr(self.execution_engine, "set_cancellation_lookup"):
+            self.execution_engine.set_cancellation_lookup(lookup)
+        ai = getattr(self.execution_engine, "_ai", None)
+        reg = getattr(ai, "_executor", None)
+        if reg is not None and hasattr(reg, "bound_providers"):
+            for pid in reg.bound_providers():
+                adapter = reg.get(pid)
+                if hasattr(adapter, "set_cancellation_lookup"):
+                    adapter.set_cancellation_lookup(lookup)
+
 
 def _parse_uuid_or_none(value: Any) -> uuid.UUID | None:
     if value is None:
@@ -353,6 +375,7 @@ def build_autoforge_system(
     config: dict[str, Any] | None = None,
     workspace_root: str | None = None,
     learning_store_root: str | None = None,
+    cancellation_lookup: CancellationLookup | None = None,
 ) -> AutoForgeSystem:
     """Construct and wire the AutoForge foundation stack.
 
@@ -654,14 +677,18 @@ def build_autoforge_system(
             pass
 
     # Wire real MLX/OpenAI-compatible provider telemetry onto canonical_bus
-    for _adapter in getattr(ai_infra.executor_registry, "_adapters", {}).values():
+    for _provider_id in ai_infra.executor_registry.bound_providers():
+        _adapter = ai_infra.executor_registry.get(_provider_id)
         if hasattr(_adapter, "set_telemetry_sink"):
             _adapter.set_telemetry_sink(_publish_engine_event)
+        if cancellation_lookup is not None and hasattr(_adapter, "set_cancellation_lookup"):
+            _adapter.set_cancellation_lookup(cancellation_lookup)
 
     capability_router = build_default_router(
         event_publisher=_publish_engine_event,
         ai_adapter=execution_engine._ai,
         model_router=ai_infra.router,
+        cancellation_lookup=cancellation_lookup,
     )
     kernel_workflow_engine = KernelWorkflowEngineAdapter(concrete_engine=workflow_engine)
     kernel_execution_engine = KernelExecutionEngineAdapter(
@@ -766,7 +793,7 @@ def build_autoforge_system(
         learning_engine=learning_engine,
     )
 
-    return AutoForgeSystem(
+    system = AutoForgeSystem(
         kernel=kernel,
         runtime=runtime,
         runtime_facade=facade,
@@ -796,3 +823,6 @@ def build_autoforge_system(
         compaction_store=compaction_store,
         skipped_runtime_events=skipped,
     )
+    if cancellation_lookup is not None:
+        system.set_cancellation_lookup(cancellation_lookup)
+    return system

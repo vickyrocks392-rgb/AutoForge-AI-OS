@@ -62,6 +62,8 @@ class WorkforceWorker(EngineeringWorker):
     async def execute_task(
         self,
         context: Any,
+        *,
+        cancellation_lookup: Any | None = None,
     ) -> tuple[bool, list[ArtifactRecord], EvaluationResult | None]:
         if self._state.status != WorkerStatus.READY:
             self.prepare(
@@ -74,6 +76,23 @@ class WorkforceWorker(EngineeringWorker):
         self._state.status = WorkerStatus.RUNNING
         self._state.started_at = datetime.now(timezone.utc)
 
+        def _is_cancelled() -> bool:
+            if self.is_cancelled():
+                return True
+            if cancellation_lookup is not None:
+                try:
+                    tok = cancellation_lookup(
+                        getattr(context, "execution_id", None),
+                        str(context.project_id) if getattr(context, "project_id", None) else None,
+                    )
+                    if tok is not None and tok.is_cancelled():
+                        tok.acknowledge()
+                        self._cancellation_flag = True
+                        return True
+                except Exception:
+                    pass
+            return False
+
         # Build specialized loop
         from autoforge_workforce.loops import get_loop_class
         loop_cls = get_loop_class(self.expertise.default_loop_type)
@@ -85,6 +104,7 @@ class WorkforceWorker(EngineeringWorker):
             config=self._loop_config,
             on_iteration_callback=self._on_loop_iteration,
             rag_engine=self._rag_engine,
+            invalidation_coordinator=getattr(self, "_invalidation_coordinator", None),
         )
 
         # Extract verification commands from context input_data
@@ -97,7 +117,7 @@ class WorkforceWorker(EngineeringWorker):
                 context=context,
                 worker_id=self._worker_id,
                 verification_commands=verification_commands,
-                is_cancelled=self.is_cancelled,
+                is_cancelled=_is_cancelled,
             )
             self._state.produced_artifacts.extend(artifacts)
             self._state.last_evaluation = last_eval

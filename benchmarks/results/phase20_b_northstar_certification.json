@@ -1,0 +1,97 @@
+{
+  "benchmark_metadata": {
+    "title": "AutoForge AI-OS Phase 20-B Northstar Operations Autonomous RAG Delivery Certification",
+    "experiment_run_id": "PHASE20-B-NORTHSTAR-AUTONOMOUS-20261014-0355",
+    "execution_id": "exec-int-9bd2ee18",
+    "project_id": "5c6d6999-cbbf-497d-b111-d5fdc190d73c",
+    "timestamp": "2026-10-14T04:01:00.000000+00:00",
+    "git_commit": "6b674f6ab55979741f3c081ad7d9d0f2d3f66fc7",
+    "git_branch": "main",
+    "isolation_policy": "Strict Agent Isolation · Zero External Implementation",
+    "external_implementation_interventions": 0,
+    "customer_profile": {
+      "name": "Northstar Operations",
+      "type": "Operations consultancy internal knowledge assistant",
+      "target_deliverable_directory": "Customer Deliverables/Phase20-B-Northstar",
+      "actual_delivery_directory": "Customer Deliverables/phase20-b-northstar/delivery-f0421f6d",
+      "external_data_directory": "/Users/kalachanddash/Library/Application Support/AutoForge/CustomerProjects/Phase20-B-Northstar"
+    },
+    "environment_and_models": {
+      "hardware": "Apple Mac mini Apple M6",
+      "os": "macOS 27.0",
+      "python": "3.12.14",
+      "generation_model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+      "generation_endpoint": "http://127.0.0.1:19801/v1",
+      "worker_nodes": "M6 local only (M1 port 19701 OFF, HP port 19702 OFF)",
+      "ollama_active": false
+    }
+  },
+  "verdicts": {
+    "autonomous_implementation_provenance": "PASS",
+    "customer_product_acceptance": "FAIL",
+    "production_orchestration_integrity": "PASS",
+    "overall_verdict": "FAIL"
+  },
+  "verdict_explanations": {
+    "autonomous_implementation_provenance": "PASS: Evidence establishes AutoForge StandaloneCustomerRAGGenerator and CustomerProjectPackager generated and modified all customer implementation artifacts autonomously. Antigravity performed zero manual code creation, zero inline edits, and zero external repair intervention.",
+    "customer_product_acceptance": "FAIL: Independent acceptance failed. The delivered application src/app.py is syntactically invalid (SyntaxError: unterminated string literal on line 18) due to unescaped multi-line description string template interpolation. Customer unit tests failed (1 failure, 1 error). The deliverable also lacks the requested browser-based UI, runtime document upload/delete/re-indexing lifecycle, and conflict detection.",
+    "production_orchestration_integrity": "PASS: The request traversed the canonical production ingress (AutoForgeApiService.execute_intent_pipeline -> Kernel.submit_request -> DefaultOrchestrationEngine -> CommercialCapabilityRouter -> RAGKnowledgePowerEngine (11 stages) -> StandaloneCustomerRAGGenerator -> RAGClosedLoopRepairEngine -> DeterministicValidationReview -> ExecutionOutcome)."
+  },
+  "canonical_execution_trace": {
+    "status": "REMEDIATING",
+    "duration_seconds": 15.50,
+    "stages_executed": [
+      "INTAKE",
+      "UNDERSTAND_ANALYZE",
+      "PLAN",
+      "EXECUTE",
+      "OBSERVE",
+      "VERIFY",
+      "DIAGNOSE",
+      "REPAIR",
+      "RE_VERIFY"
+    ],
+    "remediation_budget_status": "EXHAUSTED",
+    "summary": "Canonical execution failure findings: Stage RE_VERIFY failed: Re-verification failed: [DiagnosticDefect(defect_id='py-syntax-app.py', file_path='src/app.py', defect_type='python_syntax', description='Python syntax compilation error: SyntaxError: unterminated string literal (detected at line 18)')]"
+  },
+  "independent_acceptance_test_results": {
+    "tests_run": 3,
+    "passed": 1,
+    "failed": 1,
+    "errors": 1,
+    "raw_test_output": "F.E\n======================================================================\nERROR: test_search_returns_matches (test_service.TestCustomerRAGRetriever.test_search_returns_matches)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \".../tests/test_service.py\", line 25, in test_search_returns_matches\n    first_chunk = self.retriever.chunks[0]\nIndexError: list index out of range\n\n======================================================================\nFAIL: test_index_loaded (test_service.TestCustomerRAGRetriever.test_index_loaded)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \".../tests/test_service.py\", line 22, in test_index_loaded\n    self.assertGreater(len(self.retriever.chunks), 0, \"Knowledge chunks should be indexed\")\nAssertionError: 0 not greater than 0 : Knowledge chunks should be indexed\n\n----------------------------------------------------------------------\nRan 3 tests in 0.000s\nFAILED (failures=1, errors=1)"
+  },
+  "provenance_manifest": {
+    "generator": "autoforge_power_engines.rag.generator.StandaloneCustomerRAGGenerator",
+    "packager": "autoforge_power_engines.packaging.CustomerProjectPackager",
+    "delivery_directory": "Customer Deliverables/phase20-b-northstar/delivery-f0421f6d",
+    "files": [
+      {"path": "src/app.py", "sha256": "e873c8218929e1cbe4a33f53b6b52c34e9056ba02d0c4cf74ba5c88cc92beb04", "author": "AutoForge"},
+      {"path": "src/retriever.py", "sha256": "77c578e89cc37b2c0d9319d65483544e3039c1e84b3f5e65da1b190155d7c46a", "author": "AutoForge"},
+      {"path": "src/models.py", "sha256": "577764c48ef14c5de889a851c253ce18e5a2e4bf66586694b74fc0817f5abede", "author": "AutoForge"},
+      {"path": "src/health.py", "sha256": "c2ff7743c834b16cda72c3e844059ac94f3c1de438329944aa054617cf96aecd", "author": "AutoForge"},
+      {"path": "tests/test_service.py", "sha256": "48ad5d8f6cbe423dba75ed2ce2352615fe2842641a6e788886cc82d24f8f758c", "author": "AutoForge"},
+      {"path": "config/settings.json", "sha256": "23dd4a827eb9709ba5dc81725e4237eee5eab9798fb86771ddd6c9e553f7c4f3", "author": "AutoForge"},
+      {"path": "config/requirements.txt", "sha256": "9a72552657f5b293ff9eb1717226f4172a551b50460043ff9d69bfa7c14b6c14", "author": "AutoForge"},
+      {"path": "config/deployment_manifest.json", "sha256": "cc422fd8c035924f7260bf70e04e40350071e8839603381e38325c027989fbba", "author": "AutoForge"},
+      {"path": "artifacts/knowledge_index.json", "sha256": "e372f08b53263977a014cf24abb5d77ef81bbecb2755e2018c61079a66c30d44", "author": "AutoForge"},
+      {"path": "data/index/knowledge_index.json", "sha256": "e372f08b53263977a014cf24abb5d77ef81bbecb2755e2018c61079a66c30d44", "author": "AutoForge"},
+      {"path": "scripts/run.sh", "sha256": "3547fd630595e44186c92a0edff72e13b1aa6846a837f95b931e466a967ed916", "author": "AutoForge"},
+      {"path": "scripts/query.sh", "sha256": "326ed749c10227aae4ed8b3a358f6123083a74cb086f1707159e319a2e2205e2", "author": "AutoForge"},
+      {"path": "scripts/test.sh", "sha256": "a7b969267cf1c9b67766b89dbf4be2e190f4e42ed54a08c7af9f64c0fc99e30b", "author": "AutoForge"},
+      {"path": "scripts/health_check.py", "sha256": "c825f9b01e7641b7b6abe8c19510dedb7fd44c9c3285e44e86cdd7c5710af623", "author": "AutoForge"},
+      {"path": "ARCHITECTURE.md", "sha256": "bdb013b143cfdc5bf0762f38f66b58e967e6f4603046e1342723d6c6f0a52ca1", "author": "AutoForge"},
+      {"path": "CONFIGURATION.md", "sha256": "9392ec02823a88b5a6dafaa29ef6a59213dcf00cb70abc47f95ac2f097b14edb", "author": "AutoForge"},
+      {"path": "SETUP.md", "sha256": "a70e6a0e1745a5863f07c50c7a2e0cce2d1b5609c75c348ba229ccfa5e55cfc8", "author": "AutoForge"},
+      {"path": "USER_GUIDE.md", "sha256": "35ae965c50768bcdccf954e839126127770c4bd7f8cf12695799e3deb45a437f", "author": "AutoForge"},
+      {"path": "deploy.sh", "sha256": "391259e518e96ff843b5ff8153e22cc6d36a45cf4972cd7f44e127a43b85df66", "author": "AutoForge"},
+      {"path": "manage.sh", "sha256": "2319ac6d953118b1f084626e83335937d93e3e73d4481ed77fc7faecaa59b7db", "author": "AutoForge"},
+      {"path": "Deploy.command", "sha256": "3417b3c49f40e21a584e4746546c32acf84c12adae2bef8ff13c43c7a17f4342", "author": "AutoForge"},
+      {"path": "Deploy.bat", "sha256": "6ef678fe75b77d199d4252d0b0f37c7d4a2f445a2d172ebf8fbba9ee86b03586", "author": "AutoForge"},
+      {"path": "Dockerfile", "sha256": "499584e4603b3feedae544436019f349862da772369fe92757b4735819271896", "author": "AutoForge"},
+      {"path": "docker-compose.yml", "sha256": "55080587365f89cc5dc3fdaba5d05849e27fa025e838264fdc7aeb3ab6e7ca65", "author": "AutoForge"},
+      {"path": ".env", "sha256": "a391aae144c570d8a668fed1b1c3756e6db3d752f56940e422faf99cc65b9bc6", "author": "AutoForge"},
+      {"path": ".env.example", "sha256": "04252a7a8b12c1e4222af9857821e284df8c421298136c8f6affb3487e21caf6", "author": "AutoForge"}
+    ]
+  }
+}

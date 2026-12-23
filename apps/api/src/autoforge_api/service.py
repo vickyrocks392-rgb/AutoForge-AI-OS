@@ -130,6 +130,8 @@ class AutoForgeApiService:
         self.event_sequencer.start()
         from autoforge_api.cancellation import ExecutionTaskRegistry
         self.task_registry = ExecutionTaskRegistry()
+        if hasattr(self.system, "set_cancellation_lookup"):
+            self.system.set_cancellation_lookup(self.task_registry.resolve_token)
         self.event_store.set_callbacks(on_critical_failure=self._on_critical_journal_failure)
         from autoforge_api.toolchain import PackagingToolchainManager, ProjectSandboxManager
         self.toolchain_mgr = PackagingToolchainManager()
@@ -2153,9 +2155,11 @@ class AutoForgeApiService:
         self.event_store.register_execution(exec_id, proj_id, corr_id)
 
         ctx_tok = set_active_cancellation_token(token)
+        final_terminal_status = "FAILED"
         try:
             if token.is_cancelled():
                 token.acknowledge()
+                final_terminal_status = "CANCELLED"
                 return IntentExecutionResponse(
                     execution_id=exec_id,
                     project_id=proj_id,
@@ -2183,7 +2187,6 @@ class AutoForgeApiService:
                 "execution_id": exec_id,
                 "project_id": proj_id,
                 "correlation_id": corr_id,
-                "cancellation_token": token,
                 "customer_ingress_timestamp": time.perf_counter(),
             }
             if req.context:
@@ -2195,6 +2198,9 @@ class AutoForgeApiService:
             if norm_cap:
                 config["capability"] = norm_cap
 
+            # Strict invariant: transient runtime objects must never enter Request.configuration
+            json.dumps(config)
+
             kernel_req = Request(
                 user_id=uuid.uuid4(),
                 request_text=req.prompt,
@@ -2205,6 +2211,7 @@ class AutoForgeApiService:
 
             if token.is_cancelled():
                 token.acknowledge()
+                final_terminal_status = "CANCELLED"
                 return IntentExecutionResponse(
                     execution_id=exec_id,
                     project_id=proj_id,
@@ -2217,9 +2224,44 @@ class AutoForgeApiService:
                     output_preview={"status": "CANCELLED"},
                 )
 
-            # Emit terminal PROJECT_FINISHED if kernel completed without failure
-            k_status = str((kernel_res or {}).get("status") or "completed").upper()
-            final_ev = EventType.PROJECT_FINISHED if k_status != "FAILED" else EventType.PROJECT_FAILED
+            # Determine truthful terminal outcome from actual execution_status & validation evidence
+            raw_top = str((kernel_res or {}).get("status") or "").strip().upper()
+            raw_exec = str((kernel_res or {}).get("execution_status") or "").strip().upper()
+            exec_res_dict = (kernel_res or {}).get("execution_result")
+            exec_res_dict = exec_res_dict if isinstance(exec_res_dict, dict) else {}
+            val_res = exec_res_dict.get("validation_result")
+            fin_res = exec_res_dict.get("finalize_result")
+            loop_results = exec_res_dict.get("loop_results") or []
+
+            if raw_top == "CANCELLED" or raw_exec == "CANCELLED":
+                api_status = "CANCELLED"
+                final_ev = EventType.PROJECT_CANCELLED
+            elif raw_exec in {"FAILED", "FAIL", "ERROR", "TIMED_OUT", "TIMEOUT"} or raw_top in {"FAILED", "FAIL", "ERROR"}:
+                api_status = "FAILED"
+                final_ev = EventType.PROJECT_FAILED
+            elif raw_exec in {"REMEDIATE", "REMEDIATING"} or (
+                raw_exec != "FINISHED"
+                and any(isinstance(lr, dict) and str(lr.get("status", "")).lower() in {"failed", "remediate"} for lr in loop_results)
+            ):
+                api_status = "FAILED"
+                final_ev = EventType.PROJECT_FAILED
+            elif raw_exec in {"ESCALATE", "ESCALATED", "WAITING_APPROVAL"}:
+                api_status = "ESCALATED"
+                final_ev = EventType.PROJECT_REVIEWING
+            elif (isinstance(val_res, dict) and val_res.get("valid") is False) or (
+                isinstance(fin_res, dict) and fin_res.get("success") is False
+            ):
+                api_status = "FAILED"
+                final_ev = EventType.PROJECT_FAILED
+            elif raw_exec in {"FINISHED", "COMPLETED", "COMPLETE", "SUCCESS"} or raw_top in {"FINISHED", "COMPLETED", "COMPLETE", "SUCCESS"}:
+                api_status = "COMPLETED"
+                final_ev = EventType.PROJECT_FINISHED
+            else:
+                # Never fabricate PROJECT_FINISHED from status=="created" without execution evidence
+                api_status = "FAILED"
+                final_ev = EventType.PROJECT_FAILED
+
+            final_terminal_status = "FINISHED" if api_status == "COMPLETED" else api_status
             try:
                 self.system.events.publish(
                     DomainBaseEvent(
@@ -2228,7 +2270,11 @@ class AutoForgeApiService:
                         aggregate_id=p_uuid,
                         aggregate_type="Project",
                         correlation_id=c_uuid,
-                        metadata={"execution_id": exec_id, "project_id": proj_id, "outcome": k_status},
+                        metadata={
+                            "execution_id": exec_id,
+                            "project_id": proj_id,
+                            "outcome": raw_exec or raw_top or api_status,
+                        },
                     )
                 )
             except Exception:
@@ -2238,15 +2284,21 @@ class AutoForgeApiService:
                 execution_id=exec_id,
                 project_id=proj_id,
                 project_name=f"AutoForge Build: {req.prompt[:40]}",
-                status="COMPLETED" if k_status != "FAILED" else "FAILED",
+                status=api_status,
                 stages=[],
                 activities=[],
-                summary=f"Execution {k_status.lower()}",
+                summary=f"Execution {(raw_exec or api_status).lower()}",
                 artifacts=[],
-                output_preview={"status": k_status, "execution_id": exec_id, "project_id": proj_id},
+                output_preview={
+                    "status": api_status,
+                    "execution_status": raw_exec or None,
+                    "execution_id": exec_id,
+                    "project_id": proj_id,
+                },
             )
         except asyncio.CancelledError:
             token.acknowledge()
+            final_terminal_status = "CANCELLED"
             return IntentExecutionResponse(
                 execution_id=exec_id,
                 project_id=proj_id,
@@ -2259,6 +2311,7 @@ class AutoForgeApiService:
                 output_preview={"status": "CANCELLED"},
             )
         except Exception as exc:
+            final_terminal_status = "FAILED"
             try:
                 self.system.events.publish(
                     DomainBaseEvent(
@@ -2284,6 +2337,7 @@ class AutoForgeApiService:
                 output_preview={"status": "FAILED", "error": str(exc)},
             )
         finally:
+            self.task_registry.mark_terminal(exec_id, final_terminal_status)
             reset_active_cancellation_token(ctx_tok)
 
     async def cancel_execution_async(
@@ -2299,7 +2353,22 @@ class AutoForgeApiService:
 
         entry = self.task_registry.get(execution_id) or self.task_registry.get_by_project(execution_id)
         if entry is None:
+            term = self.task_registry.get_terminal_status(execution_id)
+            if term is not None:
+                return {
+                    "execution_id": execution_id,
+                    "status": "CANCELLED" if term == "CANCELLED" else term,
+                    "already_terminated": True,
+                }
             raise KeyError(f"Execution '{execution_id}' not found")
+
+        if entry.terminal_status is not None:
+            return {
+                "execution_id": entry.execution_id,
+                "project_id": str(entry.project_uuid),
+                "status": entry.terminal_status,
+                "already_terminated": True,
+            }
 
         token = entry.token
         first_request = token.cancel(reason)
@@ -2368,27 +2437,30 @@ class AutoForgeApiService:
             }
 
         if token.state != "CANCELLED":
-            try:
-                await self.system.kernel.cancel(entry.project_uuid, reason)
-            except Exception:
+            if getattr(self.system.kernel, "project_lifecycle_manager", None) is not None:
                 try:
-                    self.system.events.publish(
-                        DomainBaseEvent(
-                            event_type=EventType.PROJECT_CANCELLED,
-                            event_category=EventCategory.PROJECT,
-                            aggregate_id=entry.project_uuid,
-                            aggregate_type="Project",
-                            correlation_id=entry.correlation_uuid,
-                            metadata={
-                                "execution_id": entry.execution_id,
-                                "project_id": str(entry.project_uuid),
-                                "reason": reason,
-                            },
-                        )
-                    )
+                    await self.system.kernel.cancel(entry.project_uuid, reason)
                 except Exception:
                     pass
+            try:
+                self.system.events.publish(
+                    DomainBaseEvent(
+                        event_type=EventType.PROJECT_CANCELLED,
+                        event_category=EventCategory.PROJECT,
+                        aggregate_id=entry.project_uuid,
+                        aggregate_type="Project",
+                        correlation_id=entry.correlation_uuid,
+                        metadata={
+                            "execution_id": entry.execution_id,
+                            "project_id": str(entry.project_uuid),
+                            "reason": reason,
+                        },
+                    )
+                )
+            except Exception:
+                pass
             token.mark_cancelled()
+            self.task_registry.mark_terminal(entry.execution_id, "CANCELLED")
 
         return {
             "execution_id": entry.execution_id,
@@ -2557,16 +2629,21 @@ class AutoForgeApiService:
             except (ValueError, TypeError):
                 pass
 
+        raw_exec_status = str((kernel_res or {}).get("execution_status") or "").strip().lower()
+        raw_top_status = str((kernel_res or {}).get("status") or "").strip().lower()
+
         # Determine if this request traversed the canonical execution path
         is_canonical = False
         if norm_cap is not None:
             is_canonical = True
         elif canonical_outcome is not None and getattr(canonical_outcome, "routed", False):
             is_canonical = True
+        elif raw_exec_status in ("completed", "finished", "failed", "remediate", "escalate", "cancelled", "timed_out", "timeout"):
+            is_canonical = True
         elif (
             isinstance(kernel_res, dict)
-            and str(kernel_res.get("status", "")).lower() in ("completed", "finished", "failed", "remediate", "escalate")
-            and kernel_res.get("status") != "created"
+            and raw_top_status in ("completed", "finished", "failed", "remediate", "escalate", "cancelled")
+            and raw_top_status != "created"
         ):
             is_canonical = True
         elif canonical_outcome is not None and getattr(canonical_outcome, "passed", False):
@@ -3117,6 +3194,7 @@ class AutoForgeApiService:
                 "tests_total": total_tests,
                 "status": final_status,
                 "workspace": proj_dir,
+                "non_canonical_fallback": True,
             },
             tech_stack=tech_stack,
             build_metrics=build_metrics,

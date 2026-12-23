@@ -62,6 +62,7 @@ class EngineeringLoop:
         config: LoopConfig | None = None,
         on_iteration_callback: Callable[[LoopIterationRecord], None] | None = None,
         rag_engine: RAGRetrievalEngine | None = None,
+        invalidation_coordinator: Any | None = None,
     ) -> None:
         self._env = environment
         self._ai = ai_provider
@@ -71,6 +72,7 @@ class EngineeringLoop:
         self._governance = governance or ExecutionGovernance()
         self._config = config or LoopConfig()
         self._callback = on_iteration_callback
+        self._invalidation_coordinator = invalidation_coordinator
         self._rag_engine: RAGRetrievalEngine | None = rag_engine
         if rag_engine is not None:
             try:
@@ -94,6 +96,70 @@ class EngineeringLoop:
     def iteration_history(self) -> list[LoopIterationRecord]:
         return list(self._iterations)
 
+    def _check_and_reconcile_invalidation(
+        self,
+        context: ExecutionContext,
+    ) -> tuple[bool, bool, str]:
+        """Consume pending invalidation notices and safely reconcile context.
+
+        Returns ``(had_invalidation, can_safely_continue, reason)``.
+        """
+        from autoforge_execution.invalidation import (
+            TargetedInvalidationNotice,
+            reconcile_invalidated_context,
+        )
+
+        coord = self._invalidation_coordinator
+        notices: list[TargetedInvalidationNotice] = []
+        if coord is not None and hasattr(coord, "consume_pending_notices"):
+            notices = coord.consume_pending_notices(context.task_id)
+
+        # Fallback: if stale_dependencies was marked without a coordinator reference
+        if not notices:
+            stale_deps = (getattr(context, "metadata", None) or {}).get("stale_dependencies") or []
+            consumed_entities = {
+                entry.get("entity_id")
+                for entry in ((getattr(context, "metadata", None) or {}).get("consumed_invalidations") or [])
+                if isinstance(entry, dict)
+            }
+            for ent_id in stale_deps:
+                if ent_id not in consumed_entities:
+                    notices.append(
+                        TargetedInvalidationNotice(
+                            entity_id=ent_id,
+                            reason="Marked in context.metadata['stale_dependencies']",
+                            previous_version=1,
+                            new_version=None,
+                            affected_parts=[ent_id],
+                            evidence={},
+                            recommended_action="reconsider",
+                        )
+                    )
+
+        if not notices:
+            return False, True, ""
+
+        dep_graph = getattr(coord, "_graph", None) if coord is not None else None
+        coord_lock = getattr(coord, "_lock", None) if coord is not None else None
+        if coord_lock is not None:
+            with coord_lock:
+                reval = reconcile_invalidated_context(
+                    context,
+                    notices,
+                    dependency_graph=dep_graph,
+                    workspace_root=self._env.root,
+                    invalidation_coordinator=coord,
+                )
+        else:
+            reval = reconcile_invalidated_context(
+                context,
+                notices,
+                dependency_graph=dep_graph,
+                workspace_root=self._env.root,
+                invalidation_coordinator=coord,
+            )
+        return True, reval.can_safely_continue, reval.reason
+
     async def run(
         self,
         context: ExecutionContext,
@@ -107,10 +173,16 @@ class EngineeringLoop:
         produced_artifacts: list[ArtifactRecord] = []
         commands_to_run: list[Any] = list(verification_commands) if verification_commands else []
         if not commands_to_run:
-            input_cmds = context.input_data.get("commands") or context.input_data.get("test_commands")
+            input_cmds = (
+                context.input_data.get("verification_commands")
+                or context.input_data.get("commands")
+                or context.input_data.get("test_commands")
+            )
             if isinstance(input_cmds, list):
                 for cmd in input_cmds:
-                    if isinstance(cmd, list):
+                    if isinstance(cmd, CommandSpec):
+                        commands_to_run.append(cmd)
+                    elif isinstance(cmd, list):
                         commands_to_run.append(CommandSpec(argv=cmd))
                     elif isinstance(cmd, str):
                         commands_to_run.append(CommandSpec(argv=cmd.split()))
@@ -139,6 +211,8 @@ class EngineeringLoop:
         current_iteration = 0
         last_eval: EvaluationResult | None = None
         consecutive_failures = 0
+        invalidation_replan_count = 0
+        max_invalidation_replans = max(2, self._config.max_iterations)
         while current_iteration < self._config.max_iterations:
             current_iteration += 1
             elapsed = time.perf_counter() - start_time
@@ -148,6 +222,30 @@ class EngineeringLoop:
             if is_cancelled and is_cancelled():
                 self._status = LoopStatus.CANCELLED
                 break
+
+            # Safe checkpoint 1: before planning / generation
+            had_inv, can_cont, inv_reason = self._check_and_reconcile_invalidation(context)
+            if had_inv:
+                if not can_cont:
+                    from autoforge_execution.models import EvaluationStatus
+                    last_eval = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=[inv_reason],
+                    )
+                    context.last_evaluation = last_eval
+                    self._status = LoopStatus.FAILED
+                    return False, produced_artifacts, last_eval
+                invalidation_replan_count += 1
+                if invalidation_replan_count > max_invalidation_replans:
+                    from autoforge_execution.models import EvaluationStatus
+                    last_eval = EvaluationResult(
+                        status=EvaluationStatus.FAILED,
+                        failures=["Exceeded maximum invalidation re-plan attempts."],
+                    )
+                    context.last_evaluation = last_eval
+                    self._status = LoopStatus.FAILED
+                    return False, produced_artifacts, last_eval
+
             provenance = ArtifactProvenance(
                 task_id=context.task_id,
                 worker_id=worker_id,
@@ -160,6 +258,30 @@ class EngineeringLoop:
             if current_iteration == 1:
                 plan = await self._ai.generate_plan(context)
                 file_edits = await self._ai.generate_implementation(context, plan)
+                # Safe checkpoint 2: after LLM response, BEFORE writing/committing artifacts
+                had_inv2, can_cont2, inv_reason2 = self._check_and_reconcile_invalidation(context)
+                if had_inv2:
+                    if not can_cont2:
+                        from autoforge_execution.models import EvaluationStatus
+                        last_eval = EvaluationResult(
+                            status=EvaluationStatus.FAILED,
+                            failures=[inv_reason2],
+                        )
+                        context.last_evaluation = last_eval
+                        self._status = LoopStatus.FAILED
+                        return False, produced_artifacts, last_eval
+                    invalidation_replan_count += 1
+                    if invalidation_replan_count > max_invalidation_replans:
+                        from autoforge_execution.models import EvaluationStatus
+                        last_eval = EvaluationResult(
+                            status=EvaluationStatus.FAILED,
+                            failures=["Exceeded maximum invalidation re-plan attempts."],
+                        )
+                        context.last_evaluation = last_eval
+                        self._status = LoopStatus.FAILED
+                        return False, produced_artifacts, last_eval
+                    current_iteration -= 1
+                    continue
             elif repair_cycle is not None:
                 self._status = LoopStatus.REPAIRING
                 last_eval_for_repair = context.last_evaluation
@@ -179,6 +301,30 @@ class EngineeringLoop:
                     verification_commands=commands_to_run,
                     on_attempt_callback=None,
                 )
+                # Safe checkpoint after repair_cycle, before recording evaluation/returning pass
+                had_inv_rc, can_cont_rc, inv_reason_rc = self._check_and_reconcile_invalidation(context)
+                if had_inv_rc:
+                    if not can_cont_rc:
+                        from autoforge_execution.models import EvaluationStatus
+                        last_eval = EvaluationResult(
+                            status=EvaluationStatus.FAILED,
+                            failures=[inv_reason_rc],
+                        )
+                        context.last_evaluation = last_eval
+                        self._status = LoopStatus.FAILED
+                        return False, produced_artifacts, last_eval
+                    invalidation_replan_count += 1
+                    if invalidation_replan_count > max_invalidation_replans:
+                        from autoforge_execution.models import EvaluationStatus
+                        last_eval = EvaluationResult(
+                            status=EvaluationStatus.FAILED,
+                            failures=["Exceeded maximum invalidation re-plan attempts."],
+                        )
+                        context.last_evaluation = last_eval
+                        self._status = LoopStatus.FAILED
+                        return False, produced_artifacts, last_eval
+                    current_iteration -= 1
+                    continue
                 plan = "Phase 18-E repair cycle"
                 eval_res = repair_result.final_evaluation or last_eval_for_repair
                 last_eval = eval_res
@@ -224,8 +370,49 @@ class EngineeringLoop:
                 diagnosis = context.last_diagnosis or DiagnosisReport(
                     root_cause="Previous attempt failed"
                 )
+                from autoforge_execution.diagnosis import check_repair_proposal_safety
+                if diagnosis.repair_blocked:
+                    logger.warning("Repair blocked by evidence-grounded diagnosis: %s", diagnosis.confidence_reasons)
+                    self._status = LoopStatus.FAILED
+                    break
                 plan = "Repair plan based on root cause: " + diagnosis.root_cause
                 file_edits = await self._ai.generate_repair(context, diagnosis)
+                # Safe checkpoint after generate_repair, BEFORE writing files or recording artifacts
+                had_inv_rep, can_cont_rep, inv_reason_rep = self._check_and_reconcile_invalidation(context)
+                if had_inv_rep:
+                    if not can_cont_rep:
+                        from autoforge_execution.models import EvaluationStatus
+                        last_eval = EvaluationResult(
+                            status=EvaluationStatus.FAILED,
+                            failures=[inv_reason_rep],
+                        )
+                        context.last_evaluation = last_eval
+                        self._status = LoopStatus.FAILED
+                        return False, produced_artifacts, last_eval
+                    invalidation_replan_count += 1
+                    if invalidation_replan_count > max_invalidation_replans:
+                        from autoforge_execution.models import EvaluationStatus
+                        last_eval = EvaluationResult(
+                            status=EvaluationStatus.FAILED,
+                            failures=["Exceeded maximum invalidation re-plan attempts."],
+                        )
+                        context.last_evaluation = last_eval
+                        self._status = LoopStatus.FAILED
+                        return False, produced_artifacts, last_eval
+                    current_iteration -= 1
+                    continue
+                prior_snapshots = [
+                    {f: context.file_contents.get(f, "") for f in rec.changed_files}
+                    for rec in self._iterations
+                    if rec.changed_files
+                ]
+                safe, safety_reason = check_repair_proposal_safety(
+                    file_edits, prior_snapshots, diagnosis=diagnosis
+                )
+                if not safe:
+                    logger.warning("Repair proposal blocked: %s", safety_reason)
+                    self._status = LoopStatus.FAILED
+                    break
 
             changed_files: list[str] = []
             for edit in file_edits:
@@ -234,6 +421,9 @@ class EngineeringLoop:
                 if edit_path:
                     self._env.filesystem.write_text(edit_path, edit_content, overwrite=True)
                     changed_files.append(edit_path)
+                    if edit_path not in context.project_files:
+                        context.project_files.append(edit_path)
+                    context.file_contents[edit_path] = edit_content
                     # DEF-18L-01: register the ACTUAL generated source as a
                     # durable artifact, not just the file name.
                     #
@@ -267,9 +457,16 @@ class EngineeringLoop:
                     self._status = LoopStatus.CANCELLED
                     break
                 if isinstance(cmd_spec, CommandSpec):
-                    cmd_res = await self._env.execute_command(cmd_spec)
+                    spec_to_run = cmd_spec
+                    if "PYTHONDONTWRITEBYTECODE" not in cmd_spec.env:
+                        spec_to_run = cmd_spec.model_copy(
+                            update={"env": {**cmd_spec.env, "PYTHONDONTWRITEBYTECODE": "1"}}
+                        )
+                    cmd_res = await self._env.execute_command(spec_to_run)
                 elif isinstance(cmd_spec, list):
-                    cmd_res = await self._env.execute_command(CommandSpec(argv=cmd_spec))
+                    cmd_res = await self._env.execute_command(
+                        CommandSpec(argv=cmd_spec, env={"PYTHONDONTWRITEBYTECODE": "1"})
+                    )
                 else:
                     continue
                 cmd_results.append(cmd_res)
@@ -312,6 +509,30 @@ class EngineeringLoop:
             if self._callback:
                 self._callback(iter_record)
             if eval_res.passed and self._config.stop_on_first_pass:
+                # Safe checkpoint 3: before accepting pass, ensure no invalidation arrived during verification
+                had_inv3, can_cont3, inv_reason3 = self._check_and_reconcile_invalidation(context)
+                if had_inv3:
+                    if not can_cont3:
+                        from autoforge_execution.models import EvaluationStatus
+                        last_eval = EvaluationResult(
+                            status=EvaluationStatus.FAILED,
+                            failures=[inv_reason3],
+                        )
+                        context.last_evaluation = last_eval
+                        self._status = LoopStatus.FAILED
+                        return False, produced_artifacts, last_eval
+                    invalidation_replan_count += 1
+                    if invalidation_replan_count > max_invalidation_replans:
+                        from autoforge_execution.models import EvaluationStatus
+                        last_eval = EvaluationResult(
+                            status=EvaluationStatus.FAILED,
+                            failures=["Exceeded maximum invalidation re-plan attempts."],
+                        )
+                        context.last_evaluation = last_eval
+                        self._status = LoopStatus.FAILED
+                        return False, produced_artifacts, last_eval
+                    current_iteration = 0
+                    continue
                 self._status = LoopStatus.COMPLETED
                 return True, produced_artifacts, eval_res
             if (consecutive_failures >= self._config.max_consecutive_failures

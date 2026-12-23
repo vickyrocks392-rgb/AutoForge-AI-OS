@@ -1,0 +1,40 @@
+﻿{
+    "spec":  "4x4",
+    "workers":  4,
+    "threads_each":  4,
+    "rounds":  [
+                   {
+                       "round":  1,
+                       "total_gen_tokens":  768,
+                       "max_worker_wall_s":  4.265,
+                       "sum_worker_gen_s":  16.84,
+                       "aggregate_gen_tok_s":  45.606,
+                       "benchmark_wall_tok_s":  180.07,
+                       "per_worker_native":  "45.67,45.04,45.48,45.29"
+                   },
+                   {
+                       "round":  2,
+                       "total_gen_tokens":  768,
+                       "max_worker_wall_s":  4.258,
+                       "sum_worker_gen_s":  16.879,
+                       "aggregate_gen_tok_s":  45.5,
+                       "benchmark_wall_tok_s":  180.366,
+                       "per_worker_native":  "45.23,45.21,45.48,45.14"
+                   },
+                   {
+                       "round":  3,
+                       "total_gen_tokens":  768,
+                       "max_worker_wall_s":  4.256,
+                       "sum_worker_gen_s":  16.88,
+                       "aggregate_gen_tok_s":  45.498,
+                       "benchmark_wall_tok_s":  180.451,
+                       "per_worker_native":  "45.24,45.36,45.18,45.26"
+                   }
+               ],
+    "process_count":  4,
+    "total_ws_mb":  2008.1,
+    "ram_total_mb":  7418.5,
+    "ram_free_mb":  3699.2,
+    "pf_used_mb":  398,
+    "pf_peak_mb":  1314
+}

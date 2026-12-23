@@ -145,6 +145,8 @@ class EngineeringWorker:
     async def execute_task(
         self,
         context: ExecutionContext,
+        *,
+        cancellation_lookup: Any | None = None,
     ) -> tuple[bool, list[ArtifactRecord], EvaluationResult | None]:
         """
         Run the worker through its engineering loop on the given task context.
@@ -159,6 +161,23 @@ class EngineeringWorker:
 
         self._state.status = WorkerStatus.RUNNING
         self._state.started_at = datetime.now(timezone.utc)
+
+        def _is_cancelled() -> bool:
+            if self.is_cancelled():
+                return True
+            if cancellation_lookup is not None:
+                try:
+                    tok = cancellation_lookup(
+                        getattr(context, "execution_id", None),
+                        str(context.project_id) if getattr(context, "project_id", None) else None,
+                    )
+                    if tok is not None and tok.is_cancelled():
+                        tok.acknowledge()
+                        self._cancellation_flag = True
+                        return True
+                except Exception:
+                    pass
+            return False
 
         # Build loop
         loop = EngineeringLoop(
@@ -175,7 +194,7 @@ class EngineeringWorker:
             passed, artifacts, last_eval = await loop.run(
                 context=context,
                 worker_id=self._worker_id,
-                is_cancelled=self.is_cancelled,
+                is_cancelled=_is_cancelled,
             )
             self._state.produced_artifacts.extend(artifacts)
             self._state.last_evaluation = last_eval

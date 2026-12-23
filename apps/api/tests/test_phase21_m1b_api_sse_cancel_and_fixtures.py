@@ -214,7 +214,9 @@ def test_m1b_async_202_and_cooperative_cancellation_with_subprocess(tmp_path: Pa
     svc = AutoForgeApiService(data_dir=str(tmp_path))
 
     async def _slow_submit(req):
-        tok = req.configuration["cancellation_token"]
+        assert "cancellation_token" not in req.configuration
+        tok = svc.task_registry.resolve_token(project_id=str(req.configuration["project_id"]))
+        assert tok is not None
         while not tok.is_cancelled():
             await asyncio.sleep(0.02)
         tok.acknowledge()

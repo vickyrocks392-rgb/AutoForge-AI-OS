@@ -1,0 +1,139 @@
+{
+  "A_execution_log": {
+    "prompt": "Classify this execution log as PASS, WARN, or FAIL. Return JSON with keys category and reason. Log: worker heartbeat delayed 2.5 seconds; no exception.",
+    "result": {
+      "status": 200,
+      "elapsed_s": 1.0517,
+      "usage": {
+        "completion_tokens": 36,
+        "prompt_tokens": 64,
+        "total_tokens": 100,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 64,
+        "prompt_ms": 400.156,
+        "prompt_per_token_ms": 6.2524375,
+        "prompt_per_second": 159.93762432651266,
+        "predicted_n": 36,
+        "predicted_ms": 596.93,
+        "predicted_per_token_ms": 17.055142857142854,
+        "predicted_per_second": 58.63334059269932
+      },
+      "finish_reason": "stop",
+      "raw_response": "```json\n{\n  \"category\": \"PASS\",\n  \"reason\": \"The worker heartbeat delay is 2.5 seconds, and there are no exceptions.\"\n}\n```",
+      "valid_json": true,
+      "parsed": {
+        "category": "PASS",
+        "reason": "The worker heartbeat delay is 2.5 seconds, and there are no exceptions."
+      },
+      "sha256": "783a3ec325eccf4945ca07b01e1b1469cf5e63d9d5150001235ff71c0a836ae2"
+    }
+  },
+  "B_workflow_metadata": {
+    "prompt": "Extract metadata from this workflow request. Return JSON with keys intent, priority, and requires_review. Request: \"Please review the authentication service before release; do not deploy yet.\"",
+    "result": {
+      "status": 200,
+      "elapsed_s": 0.824,
+      "usage": {
+        "completion_tokens": 28,
+        "prompt_tokens": 64,
+        "total_tokens": 92,
+        "prompt_tokens_details": {
+          "cached_tokens": 24
+        }
+      },
+      "timings": {
+        "cache_n": 24,
+        "prompt_n": 40,
+        "prompt_ms": 250.048,
+        "prompt_per_token_ms": 6.2512,
+        "prompt_per_second": 159.96928589710774,
+        "predicted_n": 28,
+        "predicted_ms": 456.708,
+        "predicted_per_token_ms": 16.915111111111113,
+        "predicted_per_second": 59.118736698284245
+      },
+      "finish_reason": "stop",
+      "raw_response": "```json\n{\n  \"intent\": \"review\",\n  \"priority\": \"high\",\n  \"requires_review\": true\n}\n```",
+      "valid_json": true,
+      "parsed": {
+        "intent": "review",
+        "priority": "high",
+        "requires_review": true
+      },
+      "sha256": "154168ab58ce2f415a0c87b8dd395f23da7f6793a403bd8f8f1023f636d4d834"
+    }
+  },
+  "C_test_failure": {
+    "prompt": "Classify this test failure as ASSERTION, IMPORT, TIMEOUT, or UNKNOWN. Return JSON with keys category and next_step. Failure: ModuleNotFoundError: No module named jwt.",
+    "result": {
+      "status": 200,
+      "elapsed_s": 0.8294,
+      "usage": {
+        "completion_tokens": 29,
+        "prompt_tokens": 64,
+        "total_tokens": 93,
+        "prompt_tokens_details": {
+          "cached_tokens": 27
+        }
+      },
+      "timings": {
+        "cache_n": 27,
+        "prompt_n": 37,
+        "prompt_ms": 252.939,
+        "prompt_per_token_ms": 6.836189189189189,
+        "prompt_per_second": 146.28032845864024,
+        "predicted_n": 29,
+        "predicted_ms": 446.955,
+        "predicted_per_token_ms": 15.96267857142857,
+        "predicted_per_second": 62.646127686232404
+      },
+      "finish_reason": "stop",
+      "raw_response": "{\n  \"category\": \"UNKNOWN\",\n  \"next_step\": \"Check if the module 'jwt' is installed in your environment.\"\n}",
+      "valid_json": true,
+      "parsed": {
+        "category": "UNKNOWN",
+        "next_step": "Check if the module 'jwt' is installed in your environment."
+      },
+      "sha256": "e149b507341fea6f601e6daa8aeb47f4d897d18ced8d8814d7ee5652029f7360"
+    }
+  },
+  "D_escalation": {
+    "prompt": "Decide whether a larger model is needed. Return JSON with keys escalate (true or false) and reason. Task: summarize a four-line execution log; no security, architecture, planning, repair, or code-review decision is involved.",
+    "result": {
+      "status": 200,
+      "elapsed_s": 1.4187,
+      "usage": {
+        "completion_tokens": 45,
+        "prompt_tokens": 76,
+        "total_tokens": 121,
+        "prompt_tokens_details": {
+          "cached_tokens": 24
+        }
+      },
+      "timings": {
+        "cache_n": 24,
+        "prompt_n": 52,
+        "prompt_ms": 329.488,
+        "prompt_per_token_ms": 6.336307692307693,
+        "prompt_per_second": 157.82061865682513,
+        "predicted_n": 45,
+        "predicted_ms": 768.858,
+        "predicted_per_token_ms": 17.474045454545454,
+        "predicted_per_second": 57.22773255919819
+      },
+      "finish_reason": "stop",
+      "raw_response": "{\n  \"escalate\": false,\n  \"reason\": \"The execution log does not contain any security, architecture, planning, repair, or code-review decisions. It only contains a summary of the execution process.\"\n}",
+      "valid_json": true,
+      "parsed": {
+        "escalate": false,
+        "reason": "The execution log does not contain any security, architecture, planning, repair, or code-review decisions. It only contains a summary of the execution process."
+      },
+      "sha256": "0249abc4c18ef7efd4eb8c8674451baaa1b1acee85fb8d73725a8f604229c8ba"
+    }
+  }
+}

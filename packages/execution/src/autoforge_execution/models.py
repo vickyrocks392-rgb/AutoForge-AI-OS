@@ -223,6 +223,16 @@ class EvaluationResult(BaseModel):
 # ── Diagnosis & Repair Models ─────────────────────────────────────────────
 
 
+class DiagnosisConfidenceStatus(str, Enum):
+    """Machine-readable evidence grounding status for a failure diagnosis."""
+
+    SUPPORTED = "SUPPORTED"
+    PARTIALLY_SUPPORTED = "PARTIALLY_SUPPORTED"
+    CONTRADICTED = "CONTRADICTED"
+    INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
+    UNVERIFIED = "UNVERIFIED"
+
+
 class DiagnosisReport(BaseModel):
     """Diagnosis of why an engineering attempt failed."""
 
@@ -233,6 +243,22 @@ class DiagnosisReport(BaseModel):
     affected_files: list[str] = Field(default_factory=list, description="Files relevant to the bug.")
     suggested_fix: str = Field(default="", description="Proposed fix or repair strategy.")
     confidence_score: float = Field(default=1.0, ge=0.0, le=1.0, description="Model confidence 0..1.")
+    confidence_status: DiagnosisConfidenceStatus = Field(
+        default=DiagnosisConfidenceStatus.UNVERIFIED,
+        description="Evidence-grounded diagnosis status.",
+    )
+    confidence_reasons: list[str] = Field(
+        default_factory=list,
+        description="Reasons explaining the evidence-grounding decision.",
+    )
+    evidence_references: list[str] = Field(
+        default_factory=list,
+        description="Captured evidence identifiers/references supporting or contradicting the diagnosis.",
+    )
+    repair_blocked: bool = Field(
+        default=False,
+        description="True when repair loop should stop or regenerate diagnosis instead of applying this proposal.",
+    )
     diagnosed_at: datetime = Field(default_factory=_utc_now)
 
 

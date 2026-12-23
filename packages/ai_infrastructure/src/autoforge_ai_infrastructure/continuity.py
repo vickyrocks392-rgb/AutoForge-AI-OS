@@ -99,6 +99,10 @@ class DefaultFailureClassifier(FailureClassifier):
             (MalformedRoutingRequestError, UnsupportedCapabilityError),
         ):
             return FailureClassification.NON_RETRYABLE
+        if isinstance(error, ExecutionFailedError):
+            details = getattr(error, "details", None) or {}
+            if isinstance(details, dict) and details.get("cancelled") is True:
+                return FailureClassification.NON_RETRYABLE
         if isinstance(
             error,
             (

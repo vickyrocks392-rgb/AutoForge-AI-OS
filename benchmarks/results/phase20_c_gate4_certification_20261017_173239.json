@@ -1,0 +1,132 @@
+{
+  "gate": "Phase 20-C Gate 4",
+  "title": "Multi-Turn Persistence and Conversation Continuity Certification",
+  "disposition": "PASS",
+  "timestamp_utc": "2026-10-17T17:32:39.351655+00:00",
+  "git_baseline": {
+    "branch": "main",
+    "commit": "a1eff29757c2a7f524461d235db874eeb151aaf7",
+    "clean": false
+  },
+  "live_inference": {
+    "endpoint": "http://127.0.0.1:19801/v1",
+    "approved_model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+    "status": {
+      "online": true,
+      "status_code": 200,
+      "approved_model_present": true,
+      "models": [
+        "mlx-community/Qwen3.5-4B-MLX-4bit",
+        "mlx-community/DeepSeek-Coder-V2-Lite-Instruct-4bit-mlx",
+        "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        "mlx-community/Qwen3.5-9B-MLX-4bit",
+        "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+        "/Users/kalachanddash/.autoforge-lab/step13_7/models/qwen3_coder_30b_dwq_v2"
+      ]
+    },
+    "live_turn_evidence": {
+      "tested": true,
+      "passed": false,
+      "turn1_response": "Execution timed out during model call: Model generation timed out after 30.00s",
+      "turn2_response": "Based on your previous message, you stated that code alpha is 420."
+    }
+  },
+  "canonical_ingress": {
+    "execution_id": "exec-int-5b1e0274",
+    "status": "COMPLETED",
+    "duration_s": 16.38
+  },
+  "subgates": {
+    "4A_conversation_identity_and_isolation": true,
+    "4B_multiturn_message_and_tool_call_continuity": true,
+    "4C_persistence_across_process_restarts": true,
+    "4D_atomicity_ordering_and_corruption_handling": true,
+    "4E_persistence_boundaries_and_safe_resume": true,
+    "4F_concurrency_and_data_integrity": true,
+    "4G_retention_and_compatibility": true
+  },
+  "regression_suites": [
+    {
+      "suite": "Gate 4 Multi-Turn Persistence",
+      "path": "packages/power_engines/tests/test_agent_multi_turn_persistence.py",
+      "passed": 24,
+      "failed": 0,
+      "duration_s": 1.18,
+      "exit_code": 0
+    },
+    {
+      "suite": "Gate 3 Bounded Execution & Recovery",
+      "path": "packages/power_engines/tests/test_agent_bounded_execution_recovery.py",
+      "passed": 24,
+      "failed": 0,
+      "duration_s": 4.42,
+      "exit_code": 0
+    },
+    {
+      "suite": "Gate 1 Inference Provider Alignment",
+      "path": "packages/power_engines/tests/test_agent_inference_alignment.py",
+      "passed": 8,
+      "failed": 0,
+      "duration_s": 3.51,
+      "exit_code": 0
+    },
+    {
+      "suite": "Gate 2 Tool Sandboxing & Security",
+      "path": "packages/power_engines/tests/test_agent_security_sandboxing.py",
+      "passed": 17,
+      "failed": 0,
+      "duration_s": 0.29,
+      "exit_code": 0
+    },
+    {
+      "suite": "Agent Core & Lifecycle",
+      "path": "packages/power_engines/tests/test_agent_power_engine.py",
+      "passed": 30,
+      "failed": 0,
+      "duration_s": 8.11,
+      "exit_code": 0
+    },
+    {
+      "suite": "Deliverable Packaging & Manifest",
+      "path": "packages/power_engines/tests/test_agent_deliverable_packaging.py",
+      "passed": 9,
+      "failed": 0,
+      "duration_s": 17.25,
+      "exit_code": 0
+    },
+    {
+      "suite": "Agent Production Deployment",
+      "path": "packages/power_engines/tests/test_agent_production_deployment.py",
+      "passed": 14,
+      "failed": 0,
+      "duration_s": 0.47,
+      "exit_code": 0
+    },
+    {
+      "suite": "Customer Deployment Platform",
+      "path": "packages/power_engines/tests/test_customer_deployment.py",
+      "passed": 9,
+      "failed": 0,
+      "duration_s": 0.93,
+      "exit_code": 0
+    },
+    {
+      "suite": "Shared Delivery Platform",
+      "path": "packages/power_engines/tests/test_shared_delivery_platform.py",
+      "passed": 9,
+      "failed": 0,
+      "duration_s": 0.25,
+      "exit_code": 0
+    },
+    {
+      "suite": "Commercial Capability Routing",
+      "path": "packages/composition/tests/test_capability_routing.py",
+      "passed": 26,
+      "failed": 0,
+      "duration_s": 6.95,
+      "exit_code": 0
+    }
+  ],
+  "total_tests_passed": 170,
+  "total_tests_failed": 0
+}

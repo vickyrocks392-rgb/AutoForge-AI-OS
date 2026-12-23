@@ -188,6 +188,15 @@ class EventType(str, Enum):
     WORKER_COMPLETED = "worker.completed"
     WORKER_FAILED = "worker.failed"
     WORKER_RETIRED = "worker.retired"
+    WORKER_INTERRUPTED = "worker.interrupted"
+    WORKER_RESUMED = "worker.resumed"
+
+    # Dependency, Invalidation & Context Refresh events
+    DEPENDENCY_RECORDED = "dependency.recorded"
+    ENTITY_INVALIDATED = "entity.invalidated"
+    ENTITY_REVALIDATED = "entity.revalidated"
+    CONTEXT_REFRESHED = "context.refreshed"
+    DIAGNOSIS_EVALUATED = "diagnosis.evaluated"
 
     # Task events
     TASK_CREATED = "task.created"

@@ -17,6 +17,7 @@ import signal
 import threading
 import time
 import uuid
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, Literal, Optional, Set
@@ -158,15 +159,20 @@ class ExecutionEntry:
     owned_pgids: Set[int] = field(default_factory=set)
     cancel_in_progress: bool = False
     cancel_future: Optional[asyncio.Future[Any]] = None
+    terminal_status: Optional[str] = None
 
 
 class ExecutionTaskRegistry:
     """Tracks active async executions, CancellationTokens, and owned subprocess process groups."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_terminal_entries: int = 500) -> None:
         self._lock = threading.Lock()
         self._entries: Dict[str, ExecutionEntry] = {}
         self._by_project: Dict[str, str] = {}
+        self._max_terminal_entries = max(1, int(max_terminal_entries))
+        self._terminal_history: OrderedDict[str, str] = OrderedDict()
+        self._terminal_by_project: OrderedDict[str, str] = OrderedDict()
+        self._pending_pgid_cleanup: Dict[str, list[int]] = {}
 
     def register(
         self,
@@ -202,6 +208,60 @@ class ExecutionTaskRegistry:
             exec_id = self._by_project.get(str(project_id))
             return self._entries.get(exec_id) if exec_id else None
 
+    def resolve_token(
+        self,
+        execution_id: Optional[str] = None,
+        project_id: Optional[str] = None,
+    ) -> Optional[CancellationToken]:
+        """Thread-safe lookup of active CancellationToken by execution_id or project_id."""
+        with self._lock:
+            entry: Optional[ExecutionEntry] = None
+            if execution_id:
+                entry = self._entries.get(str(execution_id))
+            if entry is None and project_id:
+                mapped = self._by_project.get(str(project_id))
+                if mapped:
+                    entry = self._entries.get(mapped)
+            if entry is None or entry.terminal_status is not None:
+                return None
+            return entry.token
+
+    def mark_terminal(self, execution_id: str, status: str) -> None:
+        """Record terminal status, release heavy task/PGID references, and evict bounded history."""
+        with self._lock:
+            entry = self._entries.pop(str(execution_id), None)
+            proj_key: Optional[str] = None
+            if entry is not None:
+                entry.terminal_status = status
+                entry.task = None
+                if entry.owned_pgids:
+                    self._pending_pgid_cleanup[str(execution_id)] = list(entry.owned_pgids)
+                    entry.owned_pgids.clear()
+                proj_key = str(entry.project_uuid)
+                self._by_project.pop(proj_key, None)
+
+            self._terminal_history[str(execution_id)] = status
+            self._terminal_history.move_to_end(str(execution_id))
+            while len(self._terminal_history) > self._max_terminal_entries:
+                self._terminal_history.popitem(last=False)
+
+            if proj_key:
+                self._terminal_by_project[proj_key] = status
+                self._terminal_by_project.move_to_end(proj_key)
+                while len(self._terminal_by_project) > self._max_terminal_entries:
+                    self._terminal_by_project.popitem(last=False)
+
+    def get_terminal_status(self, execution_id_or_project_id: str) -> Optional[str]:
+        """Return recorded terminal status for an already-completed/cancelled execution."""
+        key = str(execution_id_or_project_id)
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None and entry.terminal_status is not None:
+                return entry.terminal_status
+            if key in self._terminal_history:
+                return self._terminal_history[key]
+            return self._terminal_by_project.get(key)
+
     def register_owned_pgid(self, execution_id: str, pgid: int) -> None:
         with self._lock:
             if execution_id in self._entries:
@@ -209,10 +269,15 @@ class ExecutionTaskRegistry:
 
     def terminate_owned_subprocesses(self, execution_id: str, sigterm_wait: float = 3.0) -> Optional[str]:
         """Terminate owned process groups (SIGTERM -> 3s -> SIGKILL). Never touches MLX."""
-        entry = self.get(execution_id)
-        if not entry or not entry.owned_pgids:
+        with self._lock:
+            entry = self._entries.get(str(execution_id))
+            pgids = list(entry.owned_pgids) if entry and entry.owned_pgids else []
+            pending = self._pending_pgid_cleanup.pop(str(execution_id), [])
+            for p in pending:
+                if p not in pgids:
+                    pgids.append(p)
+        if not pgids:
             return None
-        pgids = list(entry.owned_pgids)
         errors: list[str] = []
         for pgid in pgids:
             try:
@@ -253,5 +318,5 @@ class ExecutionTaskRegistry:
             return [
                 eid
                 for eid, entry in self._entries.items()
-                if entry.task is not None and not entry.task.done()
+                if entry.terminal_status is None and entry.task is not None and not entry.task.done()
             ]

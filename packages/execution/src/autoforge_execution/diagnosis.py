@@ -15,7 +15,12 @@ from typing import Any
 from autoforge_execution.ai_adapter import AIEngineeringProvider
 from autoforge_execution.context import ExecutionContext
 from autoforge_execution.evaluation import extract_pytest_failure_details
-from autoforge_execution.models import CommandResult, DiagnosisReport, EvaluationResult
+from autoforge_execution.models import (
+    CommandResult,
+    DiagnosisConfidenceStatus,
+    DiagnosisReport,
+    EvaluationResult,
+)
 
 _MAX_STDOUT_EXCERPT_CHARS = 4000
 _MAX_STDERR_EXCERPT_CHARS = 2000
@@ -122,39 +127,168 @@ def _ground_diagnosis_confidence(
     report: DiagnosisReport,
     exceptions: list[str],
 ) -> DiagnosisReport:
-    """Prevent high-confidence diagnoses that ignore captured exception types."""
-    if not exceptions:
-        return report
+    """Backward-compatible wrapper around evaluate_diagnosis_against_evidence."""
+    return evaluate_diagnosis_against_evidence(report, {"exceptions": exceptions})
 
+
+def evaluate_diagnosis_against_evidence(
+    report: DiagnosisReport,
+    evidence: dict[str, Any],
+) -> DiagnosisReport:
+    """
+    Compare a model-produced DiagnosisReport against captured execution evidence.
+    Assigns an explicit machine-readable DiagnosisConfidenceStatus, reasons,
+    evidence references, and repair_blocked flag. Never treats self-reported
+    confidence_score as proof of correctness.
+    """
+    exceptions: list[str] = list(evidence.get("exceptions") or [])
+    failed_tests: list[str] = list(evidence.get("failed_tests") or [])
+    stdout: str = str(evidence.get("stdout") or "")
+    stderr: str = str(evidence.get("stderr") or "")
+    failures: list[str] = list(evidence.get("failures") or [])
+    failed_commands: list[dict[str, Any]] = list(evidence.get("failed_commands") or [])
+    known_files: set[str] = set(evidence.get("changed_files") or []) | set((evidence.get("source_context") or {}).keys())
+    prior_attempts: list[dict[str, Any]] = list(evidence.get("prior_attempts") or [])
+    exit_code = evidence.get("exit_code")
+
+    reasons: list[str] = []
+    refs: list[str] = []
+    contradicted = False
+    partial = False
+
+    has_any_evidence = bool(exceptions or failed_tests or stdout.strip() or stderr.strip() or failures or failed_commands)
+    if not has_any_evidence:
+        return report.model_copy(
+            update={
+                "confidence_status": DiagnosisConfidenceStatus.INSUFFICIENT_EVIDENCE,
+                "confidence_reasons": ["No captured exceptions, failed tests, or command output in evidence."],
+                "evidence_references": [],
+                "confidence_score": min(report.confidence_score, 0.3),
+                "repair_blocked": True,
+            }
+        )
+
+    combined_diag = f"{report.root_cause}\n{report.failure_mechanism}\n{report.suggested_fix}"
+    diag_lower = combined_diag.lower()
+
+    # 1. Contradiction: failure observed, but diagnosis claims success / no error
+    failure_observed = bool(failed_tests or exceptions or failed_commands or (isinstance(exit_code, int) and exit_code != 0))
+    if failure_observed and any(p in diag_lower for p in ("all tests pass", "no failure", "no error", "succeeded without")):
+        contradicted = True
+        reasons.append("Diagnosis claims success/no-error despite captured failure evidence.")
+        refs.append(f"exit_code={exit_code}")
+
+    # 2. Exception grounding: captured exception types must not be ignored
     exc_types: list[str] = []
     for exc in exceptions:
         m = _EXC_TYPE_RE.search(exc)
         if m and m.group(1) not in exc_types:
             exc_types.append(m.group(1))
-    if not exc_types:
-        return report
+    if exc_types:
+        refs.extend(f"exception:{et}" for et in exc_types[:5])
+        if not any(et in combined_diag for et in exc_types):
+            partial = True
+            reasons.append(f"Captured exception(s) {exc_types[:5]} were not referenced by the diagnosis.")
 
-    combined_diag = f"{report.root_cause}\n{report.failure_mechanism}\n{report.suggested_fix}"
-    mentioned = any(et in combined_diag for et in exc_types)
-    if mentioned:
-        return report
+    # 3. Source location grounding: affected_files must exist in known files or tracebacks
+    combined_output = f"{stdout}\n{stderr}"
+    if report.affected_files:
+        unseen_files = [
+            f for f in report.affected_files
+            if f not in known_files and f not in combined_output
+        ]
+        if unseen_files:
+            contradicted = True
+            reasons.append(f"Diagnosis references source location(s) not present in evidence: {unseen_files}.")
+        else:
+            refs.extend(f"file:{f}" for f in report.affected_files[:5])
 
-    # Diagnosis contradicted or ignored the actual captured exception(s).
-    grounded_note = (
-        f"[Evidence grounding note: captured exception(s) {exceptions[:5]} "
-        f"were not referenced by the model diagnosis; confidence capped.]"
-    )
+    # 4. Failed test references
+    if failed_tests:
+        refs.extend(f"test:{t}" for t in failed_tests[:5])
+
+    # 5. Repeated rejected proposal check
+    norm_fix = re.sub(r"\s+", " ", (report.suggested_fix or "").strip().lower())
+    norm_rc = re.sub(r"\s+", " ", (report.root_cause or "").strip().lower())
+    for prev in prior_attempts:
+        prev_rc = re.sub(r"\s+", " ", str(prev.get("prior_root_cause") or "").strip().lower())
+        if not prev.get("passed") and prev_rc and prev_rc == norm_rc and norm_fix:
+            # Same root cause repeated after a failed attempt
+            partial = True
+            reasons.append(f"Root cause repeats prior failed iteration {prev.get('iteration')}.")
+            break
+
+    if contradicted:
+        status = DiagnosisConfidenceStatus.CONTRADICTED
+        capped_score = min(report.confidence_score, 0.25)
+        blocked = True
+        note = f"[Evidence grounding note: {'; '.join(reasons)}; confidence capped.]"
+    elif partial:
+        status = DiagnosisConfidenceStatus.PARTIALLY_SUPPORTED
+        capped_score = min(report.confidence_score, 0.45)
+        blocked = False
+        note = f"[Evidence grounding note: {'; '.join(reasons)}; confidence capped.]"
+    else:
+        status = DiagnosisConfidenceStatus.SUPPORTED
+        capped_score = report.confidence_score
+        blocked = False
+        reasons.append("Diagnosis aligns with captured failure evidence.")
+        note = ""
+
     updated_mechanism = (
-        f"{report.failure_mechanism}\n{grounded_note}".strip()
-        if report.failure_mechanism
-        else grounded_note
+        f"{report.failure_mechanism}\n{note}".strip()
+        if note
+        else report.failure_mechanism
     )
     return report.model_copy(
         update={
             "failure_mechanism": updated_mechanism,
-            "confidence_score": min(report.confidence_score, 0.45),
+            "confidence_score": capped_score,
+            "confidence_status": status,
+            "confidence_reasons": reasons,
+            "evidence_references": refs,
+            "repair_blocked": blocked,
         }
     )
+
+
+def check_repair_proposal_safety(
+    proposed_edits: list[dict[str, Any]],
+    prior_file_snapshots: list[dict[str, str]],
+    diagnosis: DiagnosisReport | None = None,
+) -> tuple[bool, str]:
+    """
+    Safeguard before applying a repair attempt:
+    - Blocks if diagnosis is CONTRADICTED, INSUFFICIENT_EVIDENCE, or repair_blocked=True.
+    - Detects repeated/substantially unchanged proposals compared to prior attempts.
+    Returns (is_safe, reason).
+    """
+    if diagnosis is not None:
+        if diagnosis.repair_blocked or diagnosis.confidence_status in (
+            DiagnosisConfidenceStatus.CONTRADICTED,
+            DiagnosisConfidenceStatus.INSUFFICIENT_EVIDENCE,
+        ):
+            return False, (
+                f"Repair blocked due to diagnosis status {diagnosis.confidence_status.value}: "
+                + "; ".join(diagnosis.confidence_reasons)
+            )
+
+    if not proposed_edits:
+        return False, "Repair proposal contains no file edits."
+
+    proposed_map = {
+        str(e.get("path")): str(e.get("content", ""))
+        for e in proposed_edits
+        if e.get("path")
+    }
+    if not proposed_map:
+        return False, "Repair proposal has no valid target paths."
+
+    for idx, prev_map in enumerate(prior_file_snapshots):
+        if prev_map and all(prev_map.get(p) == content for p, content in proposed_map.items()):
+            return False, f"Repair proposal is identical to prior failed attempt #{idx + 1}."
+
+    return True, "Repair proposal passed safety checks."
 
 
 class FailureDiagnoser:
@@ -259,4 +393,4 @@ class FailureDiagnoser:
         }
 
         report = await self._ai.diagnose_failure(context, evidence)
-        return _ground_diagnosis_confidence(report, exceptions)
+        return evaluate_diagnosis_against_evidence(report, evidence)

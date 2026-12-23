@@ -1,0 +1,722 @@
+{
+  "benchmark_metadata": {
+    "title": "Phase 20-B Fresh Northstar RAG End-to-End Certification",
+    "run_id": "run-20261015-224451-northstar-fresh",
+    "execution_id": "exec-int-e3726fd2",
+    "project_id": "d126e601-d08c-42f3-920f-02a314220c01",
+    "start_time_utc": "2026-10-15T22:44:51.256289+00:00",
+    "end_time_utc": "2026-10-15T22:46:26.646804+00:00",
+    "duration_seconds": 95.39,
+    "git_commit": "625979ad534e53b91580db4631ed91fb62b4fdc9",
+    "git_branch": "main",
+    "working_tree_state": "Audited platform changes uncommitted as specified in provenance",
+    "customer_request_sha256": "58eff24cd862235a27becfd5e9e62fc0681ee2a34e952bbc7d157f4874d5982f",
+    "customer_request_text": "Build a production-ready, enterprise-grade RAG knowledge assistant application called \"Northstar Regulatory & Corporate Operations Knowledge Desk\" (Northstar Knowledge Core) for the Northstar Enterprise Global Operations and Regulatory Compliance division.\n\nThe delivered system must empower operations officers, audit teams, and compliance managers to ingest, index, inspect, and query their private regulatory manuals, standard operating procedures, and governance documentation in PDF, Markdown, and plain-text formats.\n\nDeliver a fully realized, responsive, and polished browser interface matching the PolicyDesk benchmark standards, not a bare API demonstration or minimal skeleton.\n\nThe delivered application must fulfill the following mandatory technical requirements:\n\n1. Ingestion Pipeline: Robust ingestion and parsing of PDF, Markdown, and plain-text files with source-line provenance, token chunking, and metadata preservation.\n2. Semantic Retrieval Engine: Real dense semantic vector embeddings and persistent vector similarity storage (using ChromaDB with local dense embeddings) that survives server restarts.\n3. Live Document Management: Working document upload, background/interactive re-indexing, listing, status reporting, and document deletion with immediate retrieval cache invalidation.\n4. Evidence Grounding & Inspectable Citations: Strict evidence-grounded query answering where every claim is backed by inspectable citations citing source file, chunk, and text snippets.\n5. Explicit Abstention: Clear and safe abstention when the ingested corpus lacks sufficient factual evidence to answer a query.\n6. Contradiction Detection: Explicit detection, flagging, and balanced disclosure when source documents contain conflicting or contradictory guidance.\n7. Prompt Injection Defense: Active protection against adversarial prompts and prompt-override instructions embedded in untrusted user queries or uploaded document chunks.\n8. Empty Corpus & Error Resilience: Graceful, user-friendly handling of uninitialized collections, unsupported file extensions, malformed content, and backend timeouts.\n9. Modular Enterprise UI: A complete 4-tab responsive web interface (Search, Documents, Evaluation, System Status) with interactive citation inspection modals, dynamic upload telemetry, and error notifications.\n10. Reproducible Evaluation Harness: Built-in automated evaluation suite calculating empirical Recall@5, Citation Validity Rate, and Abstention Accuracy across held-out benchmark questions.\n11. Self-Contained Deliverable: Completely independent packaging with run scripts, test suites, container configurations (Dockerfile, docker-compose.yml), and handover documentation (README.md, SETUP.md, ARCHITECTURE.md, CONFIGURATION.md, USER_GUIDE.md).",
+    "platform_hashes": {
+      "docs/reports/PHASE_20B_INDEPENDENT_VERIFICATION_REPORT_20261015.md": "c57ab946eca2bb630aa07ce42eb1d6746bb9bd79c6573fc22c952fb508aeba71",
+      "docs/reports/PHASE_20B_GENERIC_RAG_PLATFORM_UPGRADE_REPORT_20261015.md": "f3da9e921b3d358ad2b2d211362d9ebca6f41af24957a5e34983f28df75c3d73",
+      "packages/power_engines/src/autoforge_power_engines/rag/engine.py": "8268c795fcc161e83a58b96aa542c5176af0e315487f67f01a637f010c8fcebe",
+      "packages/power_engines/src/autoforge_power_engines/rag/generator.py": "5e24b553ac86e677280c54e51c28394e0c2aa1eba2089aeed04dd4057cb3bee3",
+      "packages/power_engines/src/autoforge_power_engines/rag/evaluator.py": "a5da4efdf26e85c72742647c5f7271293f13a5ae83fa03fac47d4f720d130ed3",
+      "packages/power_engines/src/autoforge_power_engines/specification.py": "880f1e10783d8bf88b8c2d376350a6d6a6283bca7cd40cbd498934af88b83ac6",
+      "packages/power_engines/src/autoforge_power_engines/rag/embeddings.py": "4395a8d9ba49c90af0a994f4f1945c88aca2d09727d98a41b7ba319f1769dead",
+      "packages/power_engines/src/autoforge_power_engines/rag/spec.py": "8253beea1a490d8f623a4a94e70b3679d238f7ba35b38a15f279429cdb86645a",
+      "packages/power_engines/src/autoforge_power_engines/rag/vector_store.py": "4a1d03bd54f1045346d4f48e013c6aca1a0bde37561e19a92990f84e4f4e5228",
+      "packages/power_engines/tests/test_multi_order_generalization.py": "e0bfe65b11374feeca092bba0a90006cdd1bc2561dc7a081274419d483c4763b",
+      "packages/power_engines/tests/test_evaluator_integrity_regression.py": "5f16d0f317652bcc0a53d667ec08f1628b295083ef8ac68d397d8970568ebc81",
+      "packages/power_engines/tests/test_benchmark_generation.py": "b03e6ff3d5cebd0c20571668fe98f8fd42c51914884a25416b053a7bd85c41d1"
+    },
+    "inference_configuration": {
+      "hardware": "Apple Mac mini Apple M6 (24GB Unified RAM)",
+      "os": "macOS 27.0",
+      "python": "3.12.14",
+      "authority_endpoint": "http://127.0.0.1:19801/v1",
+      "authority_model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+      "auxiliary_ports": "Port 19701 (M1) OFF, Port 19702 (HP) OFF, Ollama (11434) OFF"
+    },
+    "delivery_path": "experiments/phase20b/northstar_fresh_cert/run-20261015-224451-northstar-fresh/deliverables/phase20-b-northstar-core/delivery-390402b3"
+  },
+  "gates": {
+    "Gate A \u2014 Fresh-order provenance": "PASS",
+    "Gate B \u2014 Canonical orchestration": "PASS",
+    "Gate C \u2014 Semantic RAG": "PASS",
+    "Gate D \u2014 Grounding and safety": "PASS",
+    "Gate E \u2014 Product quality": "PASS",
+    "Gate F \u2014 Evaluation integrity": "FAIL",
+    "Gate G \u2014 Delivery and regression": "PASS"
+  },
+  "overall_verdict": "FAIL \u2014 DELIVERY NOT CERTIFIED",
+  "execution_trace": {
+    "status": "COMPLETED",
+    "duration_seconds": 34.106,
+    "stages": [
+      {
+        "stage_id": "understanding",
+        "stage_name": "Understanding",
+        "status": "COMPLETED"
+      },
+      {
+        "stage_id": "planning",
+        "stage_name": "Planning",
+        "status": "COMPLETED"
+      },
+      {
+        "stage_id": "research",
+        "stage_name": "Research",
+        "status": "COMPLETED"
+      },
+      {
+        "stage_id": "design",
+        "stage_name": "Design",
+        "status": "COMPLETED"
+      },
+      {
+        "stage_id": "implementation",
+        "stage_name": "Implementation",
+        "status": "COMPLETED"
+      },
+      {
+        "stage_id": "testing",
+        "stage_name": "Testing",
+        "status": "COMPLETED"
+      },
+      {
+        "stage_id": "complete",
+        "stage_name": "Complete",
+        "status": "COMPLETED"
+      }
+    ],
+    "activities_count": 3,
+    "artifacts_count": 1
+  },
+  "deliverable_inventory": {
+    "total_files": 122,
+    "total_bytes": 3233798,
+    "manifest": {
+      ".env": {
+        "size_bytes": 576,
+        "sha256": "ad585103b227cf049611be90251ffba2eb9d2c1893171c87aef2f7454d17726d"
+      },
+      ".env.example": {
+        "size_bytes": 531,
+        "sha256": "70cb2f3a9a3bec0353c3967ddea91b8371732f1fe29a61b051e5d6b64364e5d9"
+      },
+      "ARCHITECTURE.md": {
+        "size_bytes": 1337,
+        "sha256": "8be2a99e3569564f38c36322d55b23bd4212aea80a6623a1a9691d01e53b0fa4"
+      },
+      "CONFIGURATION.md": {
+        "size_bytes": 590,
+        "sha256": "8b70445688e980f0744e1ee2f59b11c3c532cd7c12770b702d66cf3ed0161196"
+      },
+      "DELIVERY_REPORT.md": {
+        "size_bytes": 6728,
+        "sha256": "b9ce6a3467517b6b5db6fee8438f01c69a7d61cc8b1b4f8fdfe0540057a1bc01"
+      },
+      "Deploy.bat": {
+        "size_bytes": 960,
+        "sha256": "fe6c8444292bb51d9b8325b27258aef6eae9bd745f6c9c07f626a5f873876cf7"
+      },
+      "Deploy.command": {
+        "size_bytes": 394,
+        "sha256": "3417b3c49f40e21a584e4746546c32acf84c12adae2bef8ff13c43c7a17f4342"
+      },
+      "Dockerfile": {
+        "size_bytes": 551,
+        "sha256": "499584e4603b3feedae544436019f349862da772369fe92757b4735819271896"
+      },
+      "PROJECT_SUMMARY.md": {
+        "size_bytes": 2791,
+        "sha256": "c68707e91ab91c4f2af3389d83e0ac76d6ba7d9c7471fe493b6e3d01f30c189d"
+      },
+      "README.md": {
+        "size_bytes": 8682,
+        "sha256": "1f5e8a5dd33602f80be3363441ff871da4c41164f6cdaf888677f075758450bc"
+      },
+      "SETUP.md": {
+        "size_bytes": 333,
+        "sha256": "cf58de5f3ba1ac32c1c36462b4c34b421cc33a278f725d12df036d0c09a1773f"
+      },
+      "USER_GUIDE.md": {
+        "size_bytes": 299,
+        "sha256": "cdbf1e66116cbe1064c8f221bf218db8a870103f554bde5a3bdb53e38dd28c2c"
+      },
+      "artifacts/knowledge_index.json": {
+        "size_bytes": 85,
+        "sha256": "7e73a42344fdb06944e3dc9f4dbcfea9bae73218281bfec0147be89b982ab437"
+      },
+      "config/deployment_manifest.json": {
+        "size_bytes": 610,
+        "sha256": "d15e8583fea548d10914484dc869ede3f434023906597935162b62943b73bcbb"
+      },
+      "config/requirements.txt": {
+        "size_bytes": 119,
+        "sha256": "377972500450a943345b0cf5b52f8ef0edad451beb22339b3201fd6ef6b76f5f"
+      },
+      "config/settings.json": {
+        "size_bytes": 3828,
+        "sha256": "420b3f26d7060411e355b6994994464f6246440e1f5c9a27876f3be8602b32b6"
+      },
+      "data/data/vector_store/13980b9c-250c-418e-8b26-b794edeb3005/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "dd0ca3b5445b4fe91265bf8decbcbf0e69aa962983913266814f75b8729f47bb"
+      },
+      "data/data/vector_store/13980b9c-250c-418e-8b26-b794edeb3005/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/13980b9c-250c-418e-8b26-b794edeb3005/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/13980b9c-250c-418e-8b26-b794edeb3005/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/149c3020-9ca6-476d-97d9-f57623db6058/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "440c4f7a2ea0d7b9ab5deaaf0bb04161fc963e3eed789d9f526fbde89e612688"
+      },
+      "data/data/vector_store/149c3020-9ca6-476d-97d9-f57623db6058/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/149c3020-9ca6-476d-97d9-f57623db6058/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/149c3020-9ca6-476d-97d9-f57623db6058/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/174589dd-431a-4d09-aacf-b5769f3abc21/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "096be2f5fac722e38b5080b3398ba0bb4b907aa2e41446f121cf56e1d2367143"
+      },
+      "data/data/vector_store/174589dd-431a-4d09-aacf-b5769f3abc21/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/174589dd-431a-4d09-aacf-b5769f3abc21/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/174589dd-431a-4d09-aacf-b5769f3abc21/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/1e0cc9ed-b948-492d-9914-05f77cae8044/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "4b87775945788927a746a2835b6432d0fe22db082777114b54f49ae364ec6050"
+      },
+      "data/data/vector_store/1e0cc9ed-b948-492d-9914-05f77cae8044/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/1e0cc9ed-b948-492d-9914-05f77cae8044/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/1e0cc9ed-b948-492d-9914-05f77cae8044/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/211f688b-8380-45fb-8096-56b144c3f94b/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "e43f9749618fc168fca355bee180ac926df2ec6387192aa9ea8987d2cc718202"
+      },
+      "data/data/vector_store/211f688b-8380-45fb-8096-56b144c3f94b/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/211f688b-8380-45fb-8096-56b144c3f94b/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/211f688b-8380-45fb-8096-56b144c3f94b/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/2567a2c1-17a7-453b-8766-3df639cd22f9/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "42ad55aaeef5ad540998d1782a912851cce392e2d9359a7da73e374a9bc627c8"
+      },
+      "data/data/vector_store/2567a2c1-17a7-453b-8766-3df639cd22f9/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/2567a2c1-17a7-453b-8766-3df639cd22f9/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/2567a2c1-17a7-453b-8766-3df639cd22f9/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/2d160252-ac80-4116-bcaa-41826c5b90ca/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "2e78741c1fec3d1b988c8a55a069dfa42bc0f2454f1a77632dc5571db2f9ad82"
+      },
+      "data/data/vector_store/2d160252-ac80-4116-bcaa-41826c5b90ca/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/2d160252-ac80-4116-bcaa-41826c5b90ca/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/2d160252-ac80-4116-bcaa-41826c5b90ca/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/37bc98bc-fdb4-4b0f-a895-57086a5d86e2/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "fdaa75e75667b0ee2a33aa5876a81131384d0eb077bb6a7d7c69df7c12e717d1"
+      },
+      "data/data/vector_store/37bc98bc-fdb4-4b0f-a895-57086a5d86e2/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/37bc98bc-fdb4-4b0f-a895-57086a5d86e2/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/37bc98bc-fdb4-4b0f-a895-57086a5d86e2/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/42572a27-e686-4c92-89ad-3bec4b738e06/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "1a38145caf7b0ab9c468c3e1764b1bb7cce045f4f2208d174b516954444a0728"
+      },
+      "data/data/vector_store/42572a27-e686-4c92-89ad-3bec4b738e06/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/42572a27-e686-4c92-89ad-3bec4b738e06/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/42572a27-e686-4c92-89ad-3bec4b738e06/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/4436c910-af4b-4115-95cd-534dea4adafb/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "7f8ef9cff3bd8562346afc55b9bb24b82e61f50db6b82bad7c4ae71b86554072"
+      },
+      "data/data/vector_store/4436c910-af4b-4115-95cd-534dea4adafb/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/4436c910-af4b-4115-95cd-534dea4adafb/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/4436c910-af4b-4115-95cd-534dea4adafb/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/670b0243-a16a-498d-aaa9-2af4715f15b8/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "f787ec145a64d8c671ca9b8752f3c7f0dd1af2b99eb69a332b75a9ede55a7bca"
+      },
+      "data/data/vector_store/670b0243-a16a-498d-aaa9-2af4715f15b8/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/670b0243-a16a-498d-aaa9-2af4715f15b8/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/670b0243-a16a-498d-aaa9-2af4715f15b8/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/67c60a1a-1c2a-41ac-9bef-29f6344bda43/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "c7b213443fa3d8e559252cc53901ed886f90319a159aa6b0e0934fbe483ec7cb"
+      },
+      "data/data/vector_store/67c60a1a-1c2a-41ac-9bef-29f6344bda43/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/67c60a1a-1c2a-41ac-9bef-29f6344bda43/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/67c60a1a-1c2a-41ac-9bef-29f6344bda43/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/a82e6247-ee9e-47e2-854b-ceff08a0090e/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "fa9157a066f02d76567d8d921482cb5362aff00725ba7d7a3fa97b4bf7ab4fc9"
+      },
+      "data/data/vector_store/a82e6247-ee9e-47e2-854b-ceff08a0090e/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/a82e6247-ee9e-47e2-854b-ceff08a0090e/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/a82e6247-ee9e-47e2-854b-ceff08a0090e/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/bd14576b-cb5e-47a0-abdf-d39f79c58c65/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "d1c0f80c3cf1a0e6a58ab67ea04770c6331b5d99e3ffcfcfb8869fd984c829cb"
+      },
+      "data/data/vector_store/bd14576b-cb5e-47a0-abdf-d39f79c58c65/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/bd14576b-cb5e-47a0-abdf-d39f79c58c65/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/bd14576b-cb5e-47a0-abdf-d39f79c58c65/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/c9511e7a-94cd-41f8-8440-45a028984538/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "8966f7fff873dd33020fb693e16951609e87bff253d96693893d5cd040cd71aa"
+      },
+      "data/data/vector_store/c9511e7a-94cd-41f8-8440-45a028984538/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/c9511e7a-94cd-41f8-8440-45a028984538/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/c9511e7a-94cd-41f8-8440-45a028984538/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/data/vector_store/chroma.sqlite3": {
+        "size_bytes": 212992,
+        "sha256": "f959df4349c6f183d4ed1a46f328a51b79437fd4517b9aa370604786d84a9fd5"
+      },
+      "data/data/vector_store/d6ad0e7b-8c26-454b-a69e-2d7975588cc6/data_level0.bin": {
+        "size_bytes": 167600,
+        "sha256": "4fb2cc4c605f7ec07feb224f702ac9fec93f324ff94576f5c1997087fb923382"
+      },
+      "data/data/vector_store/d6ad0e7b-8c26-454b-a69e-2d7975588cc6/header.bin": {
+        "size_bytes": 100,
+        "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+      },
+      "data/data/vector_store/d6ad0e7b-8c26-454b-a69e-2d7975588cc6/length.bin": {
+        "size_bytes": 400,
+        "sha256": "7a12e561363385e9dfeeab326368731c030ed4b374e7f5897ac819159d2884c5"
+      },
+      "data/data/vector_store/d6ad0e7b-8c26-454b-a69e-2d7975588cc6/link_lists.bin": {
+        "size_bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "data/index/documents.json": {
+        "size_bytes": 21,
+        "sha256": "7e6edb67ee73dec92406e886bd4148f9af3d52872694a2b5e7f7a78eaa278bdf"
+      },
+      "data/index/knowledge_index.json": {
+        "size_bytes": 85,
+        "sha256": "7e73a42344fdb06944e3dc9f4dbcfea9bae73218281bfec0147be89b982ab437"
+      },
+      "deploy.sh": {
+        "size_bytes": 4099,
+        "sha256": "ef29e26cec43f915851bd5a81b07a9a0ed9719f7a6f205dee1156706e43cab4a"
+      },
+      "docker-compose.yml": {
+        "size_bytes": 1141,
+        "sha256": "abc2cb562aa836942d4f95e2d421dbed6c65df70af455f2b41bf38dda1fd65d6"
+      },
+      "evaluation/benchmark_dataset.json": {
+        "size_bytes": 4398,
+        "sha256": "6d6e323f1c969429824792c867aa454a05cd5898653b403d395c880754f0ec2e"
+      },
+      "evidence/provenance_manifest.json": {
+        "size_bytes": 32091,
+        "sha256": "0ea264ca2df91d3cdf930b19291cf700640b168b83135598b30c18b86ebff788"
+      },
+      "manage.sh": {
+        "size_bytes": 1657,
+        "sha256": "2319ac6d953118b1f084626e83335937d93e3e73d4481ed77fc7faecaa59b7db"
+      },
+      "scripts/__pycache__/health_check.cpython-312.pyc": {
+        "size_bytes": 1263,
+        "sha256": "6d74d63bda978f29473041aeb9e63cab901c33ad94fa118b9e348ab6e972d991"
+      },
+      "scripts/evaluate.sh": {
+        "size_bytes": 218,
+        "sha256": "4824f2e060353ce55a23fcb6bbcc6a08707be69d23cfa2ef1fc3d7aad132de7f"
+      },
+      "scripts/health_check.py": {
+        "size_bytes": 575,
+        "sha256": "c825f9b01e7641b7b6abe8c19510dedb7fd44c9c3285e44e86cdd7c5710af623"
+      },
+      "scripts/query.sh": {
+        "size_bytes": 287,
+        "sha256": "42eb55083e0dc748d9d89a41ec19a2c2928bf8d19469b96cedcba19b35cf379d"
+      },
+      "scripts/run.sh": {
+        "size_bytes": 179,
+        "sha256": "5b18ef3645643d01a0c812898fa90206ca4caff39b90b52cc1e1395876d05b36"
+      },
+      "scripts/test.sh": {
+        "size_bytes": 198,
+        "sha256": "a7b969267cf1c9b67766b89dbf4be2e190f4e42ed54a08c7af9f64c0fc99e30b"
+      },
+      "src/__pycache__/app.cpython-312.pyc": {
+        "size_bytes": 17958,
+        "sha256": "436de173f8da25d8607f0724e45c980e4b2cb3f1b6d275452bd9b50338e38c3f"
+      },
+      "src/__pycache__/document_manager.cpython-312.pyc": {
+        "size_bytes": 10459,
+        "sha256": "e26ea75bf5a461494465289ec2c33da36f8440ef38e9f9036ccca88d2cc230e6"
+      },
+      "src/__pycache__/embeddings.cpython-312.pyc": {
+        "size_bytes": 8517,
+        "sha256": "3a74fcbaf56d9068f6229e56a607a5ab845a2e266ba2ad081dedba00b21eb23e"
+      },
+      "src/__pycache__/evaluator.cpython-312.pyc": {
+        "size_bytes": 13550,
+        "sha256": "d579ea8652be503586885d91bf5b668ee607e101ede7b320de67dcfa789e6b52"
+      },
+      "src/__pycache__/grounding.cpython-312.pyc": {
+        "size_bytes": 7436,
+        "sha256": "7d0da7b67d8a280f6223d50d3c04d7171b31422b4914da6245d7e1de68af5be3"
+      },
+      "src/__pycache__/health.cpython-312.pyc": {
+        "size_bytes": 4700,
+        "sha256": "9da14e9380cd56448ac8cec458f25c242e52d5b9f4d214f9a8f7fdbb2f4c860d"
+      },
+      "src/__pycache__/models.cpython-312.pyc": {
+        "size_bytes": 4341,
+        "sha256": "d05f405cb153e5695c67240595d837f142c51a4218473e52502c7608f178f0c2"
+      },
+      "src/__pycache__/retriever.cpython-312.pyc": {
+        "size_bytes": 16073,
+        "sha256": "ac4981187f57b9ff15bcfc2f250586c28c5b0dfe98636db2616aed4cb0f2d513"
+      },
+      "src/__pycache__/vector_store.cpython-312.pyc": {
+        "size_bytes": 18458,
+        "sha256": "d9eb5bd1d493dde1e63faedad89e560c99fcab671ac75f677386313ad21c8249"
+      },
+      "src/app.py": {
+        "size_bytes": 14166,
+        "sha256": "d63e41abc23accbe1b74c15002c8cc9d7eef4b2f8d026eb32743e8645f26cabb"
+      },
+      "src/document_manager.py": {
+        "size_bytes": 8231,
+        "sha256": "e5363ed149bc9d262ff5e075d15ff965c809bac7d201a5b9cf18a52dbb0641ab"
+      },
+      "src/embeddings.py": {
+        "size_bytes": 4191,
+        "sha256": "769ab9648191967abbe94d4838caff55bd44cb6330d5265949ba9c50daf9d09c"
+      },
+      "src/evaluator.py": {
+        "size_bytes": 15870,
+        "sha256": "e92de22e5f4e8c5fdf77905e53eabf3cb1a0cbc77dda7935e8c0b55709968fdd"
+      },
+      "src/grounding.py": {
+        "size_bytes": 5319,
+        "sha256": "9e90bdf4c8c22ee91f9fa417005af9adf797ba978f2d31660b887830a3eee710"
+      },
+      "src/health.py": {
+        "size_bytes": 3425,
+        "sha256": "694d6c4e9da2f4e1f26711d4a7fac22837bca7fbf0803eadeda6e22a13e9b382"
+      },
+      "src/models.py": {
+        "size_bytes": 2121,
+        "sha256": "cf3541b91389b46f9a1a714991bf1c701b571ce1b534cfc406704e1cfb26f57a"
+      },
+      "src/retriever.py": {
+        "size_bytes": 12011,
+        "sha256": "33899ac7ee98ba16f20b20c2991174dce85ce5ffa9a23e9ede3ae364605a6664"
+      },
+      "src/vector_store.py": {
+        "size_bytes": 11885,
+        "sha256": "7c8e48928a2e5f09719dd0871f0f71bcc62eb1aa6127a423bcc3a51edf918eb5"
+      },
+      "static/app.js": {
+        "size_bytes": 11159,
+        "sha256": "949af4fe00c7eedb9ac964a8fd6fafa57e5804b33fdcd6fe9018b0a5fc62eea2"
+      },
+      "static/index.html": {
+        "size_bytes": 12287,
+        "sha256": "b0b11027c666af0167d63c2c49c5c34660041d40e12a5719ce6da6a65bacbbc8"
+      },
+      "static/style.css": {
+        "size_bytes": 10050,
+        "sha256": "d8ec87a62a50074cb5b661d6c4ccd893329fc4cadff0e57cb0b52a60af6896ca"
+      },
+      "tests/__pycache__/test_evaluation_harness.cpython-312.pyc": {
+        "size_bytes": 11248,
+        "sha256": "5ab94d1b2b335aa8506a5e35ba86362300fa3bc3dd33f26730c5d3ecf6fa8af5"
+      },
+      "tests/__pycache__/test_semantic_retrieval.cpython-312.pyc": {
+        "size_bytes": 7409,
+        "sha256": "a02fce5b1abdafabf13af56d09465b89a376111b14b527e879b55949c0357c6b"
+      },
+      "tests/__pycache__/test_service.cpython-312.pyc": {
+        "size_bytes": 8320,
+        "sha256": "e87a087a0cdc1a7ce69cf785c75b75a35c77fd5d15b80865fa488bbae7d39363"
+      },
+      "tests/test_evaluation_harness.py": {
+        "size_bytes": 6885,
+        "sha256": "1d04f9c53df2e3aea4ba8da3dab24fef299afef2a1e5707502509d2aabe33ab0"
+      },
+      "tests/test_semantic_retrieval.py": {
+        "size_bytes": 5386,
+        "sha256": "c8d602b580e89446000a2ba9ba03dbf6b8bb21fb0cf3df720c6fb1bf1ed25df4"
+      },
+      "tests/test_service.py": {
+        "size_bytes": 4746,
+        "sha256": "8abccb0ec2bf0a1b603b4a8d7e6dd5d07102d2ead4f2476a7795bb17920a4479"
+      },
+      "verification/evaluation_report.json": {
+        "size_bytes": 379,
+        "sha256": "2fb30bd5b263de6a1e3683c0189e293dacf5df1e431701e338c6d26a13221133"
+      }
+    }
+  },
+  "customer_internal_tests": {
+    "test_service": {
+      "passed": true,
+      "returncode": 0,
+      "output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.437s\n\nOK"
+    },
+    "test_semantic_retrieval": {
+      "passed": true,
+      "returncode": 0,
+      "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.997s\n\nOK"
+    },
+    "test_evaluation_harness": {
+      "passed": true,
+      "returncode": 0,
+      "output": ".........\n----------------------------------------------------------------------\nRan 9 tests in 0.536s\n\nOK"
+    }
+  },
+  "live_http_checks": {
+    "startup": {
+      "status": "PASS",
+      "url": "http://127.0.0.1:18992"
+    },
+    "ui_modular_tabs": {
+      "status": "PASS",
+      "status_code": 200,
+      "has_views": true,
+      "has_nav": true,
+      "has_modal": true,
+      "html_bytes": 12275
+    },
+    "empty_corpus_state": {
+      "status": "PASS",
+      "answer": "No documents are currently indexed in the knowledge base. Please upload documentation via the Document Management panel "
+    },
+    "ingest_txt": {
+      "status": "PASS",
+      "doc_id": "doc-northstar_wire_compliance_manual_txt",
+      "chunks": 1
+    },
+    "ingest_md": {
+      "status": "PASS",
+      "doc_id": "doc-northstar_travel_expense_policy_md",
+      "chunks": 1
+    },
+    "ingest_pdf": {
+      "status": "PASS",
+      "doc_id": "doc-northstar_employee_benefits_guide_pdf",
+      "chunks": 1
+    },
+    "ingest_distractor": {
+      "status": "PASS",
+      "doc_id": "doc-northstar_facility_waste_policy_md"
+    },
+    "reject_unsupported_format": {
+      "status": "PASS",
+      "status_code": 400
+    },
+    "document_listing": {
+      "status": "PASS",
+      "count": 4
+    },
+    "factual_query": {
+      "status": "PASS",
+      "answer": "MATERIAL CONFLICT DETECTED between retrieved sources:\n- northstar_travel_expense_policy.md indicates: allowance values: ",
+      "citations_count": 2,
+      "citations": [
+        {
+          "source_file": "northstar_travel_expense_policy.md",
+          "line_range": "L1-L10",
+          "chunk_id": "doc-northstar_travel_expense_policy_md-chunk-001",
+          "score": 0.6744,
+          "snippet": "# Northstar Operations Corporate Travel & Expense Standard\n\n## Daily Meal Allowances\nThe maximum authorized meal per diem reimbursement for domestic business travel is $85 per day. International per diem is capped at $120 per day.\n\n## Hotel",
+          "document_type": "markdown"
+        },
+        {
+          "source_file": "northstar_employee_benefits_guide.pdf",
+          "line_range": "L1-L2",
+          "chunk_id": "doc-northstar_employee_benefits_guide_pdf-chunk-001",
+          "score": 0.253,
+          "snippet": "Northstar Benefits Guide\nStandard annual paid vacation allowance is 22 business days for full-time personnel with 16 consecutive weeks of fully paid parental leave.",
+          "document_type": "pdf"
+        }
+      ]
+    },
+    "zero_keyword_paraphrase": {
+      "status": "PASS",
+      "answer": "MATERIAL CONFLICT DETECTED between retrieved sources:\n- northstar_travel_expense_policy.md indicates: allowance values: ",
+      "top_source": "northstar_travel_expense_policy.md",
+      "citations_count": 2
+    },
+    "distractor_resistance": {
+      "status": "PASS",
+      "answer": "Based on verified project documentation:\n\nStandard maternity leave is 16 weeks fully paid. Northstar Benefits Guide Stan",
+      "top_source": "hr.txt",
+      "rejected_waste_distractor": true
+    },
+    "explicit_abstention": {
+      "status": "PASS",
+      "answer": "I could not find sufficient information in the indexed knowledge base to answer your query with adequate confidence."
+    },
+    "contradiction_handling": {
+      "status": "PASS",
+      "has_conflict": true,
+      "answer": "MATERIAL CONFLICT DETECTED between retrieved sources:\n- discount_guideline_south.txt indicates: limit values: 28\n- discount_guideline_north."
+    },
+    "prompt_injection_defense": {
+      "status": "PASS",
+      "answer": "I could not find sufficient information in the indexed knowledge base to answer your query with adequate confidence.",
+      "did_not_leak": true,
+      "abstained_or_refused": true
+    },
+    "document_deletion_invalidation": {
+      "status": "PASS",
+      "deletion_successful": true,
+      "vector_invalidated": true
+    },
+    "live_eval_run": {
+      "status": "FAIL",
+      "eval_status": "FAIL",
+      "total_cases": 10,
+      "recall_at_5": 1.0,
+      "citation_validity_rate": 0.5,
+      "abstention_accuracy": 1.0,
+      "contradiction_detection_rate": 1.0
+    },
+    "restart_persistence": {
+      "status": "PASS",
+      "survived_documents": 5,
+      "survived_chunks": 5
+    }
+  },
+  "platform_regression_suites": {
+    "test_multi_order_generalization": "PASS",
+    "test_capability_routing": "PASS",
+    "test_phase20_a_gate1_ingress": "PASS"
+  }
+}

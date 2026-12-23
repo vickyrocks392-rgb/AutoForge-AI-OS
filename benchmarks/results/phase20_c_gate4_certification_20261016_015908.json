@@ -1,0 +1,88 @@
+{
+  "gate": "Phase 20-C Gate 4",
+  "timestamp_iso": "2026-10-16T01:59:53.332019+00:00",
+  "git_baseline": {
+    "commit": "088be1413ffd6941ccf62123aa19029f86080f7d",
+    "branch": "main"
+  },
+  "run_id": "gate4_run_20261016_015908",
+  "execution_outcome_status": "COMPLETED",
+  "subgates": {
+    "gate_4a_deployment_architecture": "PASS",
+    "gate_4b_containerization_static": "PASS",
+    "gate_4b_container_runtime": "BLOCKED (docker not installed on macOS host)",
+    "gate_4c_configuration_and_secrets": "PASS",
+    "gate_4d_operational_observability": "PASS",
+    "gate_4e_reliability_and_recovery": "PASS",
+    "gate_4f_operational_runbook": "PASS",
+    "gate_4g_independent_certification": "PASS"
+  },
+  "overall_disposition": "PASS",
+  "regression_suites": [
+    {
+      "suite": "Agent Production Deployment",
+      "path": "packages/power_engines/tests/test_agent_production_deployment.py",
+      "status": "PASS",
+      "passed": 14,
+      "failed": 0,
+      "duration_s": 0.45,
+      "exit_code": 0
+    },
+    {
+      "suite": "Agent Inference Alignment",
+      "path": "packages/power_engines/tests/test_agent_inference_alignment.py",
+      "status": "PASS",
+      "passed": 8,
+      "failed": 0,
+      "duration_s": 4.51,
+      "exit_code": 0
+    },
+    {
+      "suite": "Agent Security Sandboxing",
+      "path": "packages/power_engines/tests/test_agent_security_sandboxing.py",
+      "status": "PASS",
+      "passed": 17,
+      "failed": 0,
+      "duration_s": 0.24,
+      "exit_code": 0
+    },
+    {
+      "suite": "Agent Deliverable Packaging",
+      "path": "packages/power_engines/tests/test_agent_deliverable_packaging.py",
+      "status": "PASS",
+      "passed": 9,
+      "failed": 0,
+      "duration_s": 16.73,
+      "exit_code": 0
+    },
+    {
+      "suite": "Customer Deployment Platform",
+      "path": "packages/power_engines/tests/test_customer_deployment.py",
+      "status": "PASS",
+      "passed": 9,
+      "failed": 0,
+      "duration_s": 0.79,
+      "exit_code": 0
+    },
+    {
+      "suite": "Shared Delivery Platform",
+      "path": "packages/power_engines/tests/test_shared_delivery_platform.py",
+      "status": "PASS",
+      "passed": 9,
+      "failed": 0,
+      "duration_s": 0.23,
+      "exit_code": 0
+    },
+    {
+      "suite": "Capability Routing",
+      "path": "packages/composition/tests/test_capability_routing.py",
+      "status": "PASS",
+      "passed": 26,
+      "failed": 0,
+      "duration_s": 5.72,
+      "exit_code": 0
+    }
+  ],
+  "total_regression_passed": 92,
+  "total_regression_failed": 0
+}

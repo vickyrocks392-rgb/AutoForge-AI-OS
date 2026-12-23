@@ -51,6 +51,7 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
         runtime_state_manager: RuntimeStateManager | None = None,
         execution_continuity_manager: ExecutionContinuityManager | None = None,
         model_router: ModelRouter | None = None,
+        cancellation_lookup: Any | None = None,
     ):
         """
         Initialize the orchestration engine.
@@ -83,6 +84,28 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
         self.runtime_state_manager = runtime_state_manager
         self.execution_continuity_manager = execution_continuity_manager
         self.model_router = model_router
+        self._cancellation_lookup = cancellation_lookup
+
+    def set_cancellation_lookup(self, lookup: Any | None) -> None:
+        """Attach a transient cooperative cancellation lookup callback."""
+        self._cancellation_lookup = lookup
+
+    def _resolve_cancellation_token(
+        self, execution_id: Any = None, project_id: Any = None, cfg: dict[str, Any] | None = None
+    ) -> Any:
+        if self._cancellation_lookup is not None:
+            try:
+                tok = self._cancellation_lookup(
+                    str(execution_id) if execution_id else None,
+                    str(project_id) if project_id else None,
+                )
+                if tok is not None:
+                    return tok
+            except Exception:
+                pass
+        if isinstance(cfg, dict):
+            return cfg.get("cancellation_token")
+        return None
 
     async def orchestrate(
         self,
@@ -131,12 +154,37 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
         # non-fatal: it degrades to the previous behaviour rather than
         # blocking execution.
         request_text = ""
+        execution_id_val: str | None = None
+        correlation_uuid: uuid.UUID | None = None
+        cfg_dict: dict[str, Any] = {}
         if self.runtime_state_manager is not None:
             try:
                 project_state = await self.runtime_state_manager.get_project_state(
                     project_id
                 )
                 if isinstance(project_state, dict):
+                    raw_cfg = project_state.get("configuration") or {}
+                    if isinstance(raw_cfg, dict):
+                        nested_cfg = raw_cfg.get("configuration")
+                        if isinstance(nested_cfg, dict):
+                            cfg_dict = {**raw_cfg, **nested_cfg}
+                        else:
+                            cfg_dict = dict(raw_cfg)
+                        execution_id_val = (
+                            str(cfg_dict["execution_id"])
+                            if cfg_dict.get("execution_id")
+                            else None
+                        )
+                        raw_corr = cfg_dict.get("correlation_id")
+                        if raw_corr:
+                            try:
+                                correlation_uuid = (
+                                    raw_corr
+                                    if isinstance(raw_corr, uuid.UUID)
+                                    else uuid.UUID(str(raw_corr))
+                                )
+                            except (ValueError, TypeError):
+                                correlation_uuid = None
                     # The authoritative Runtime state keeps the full, untruncated
                     # request under ``request["description"]`` (the shape the
                     # KernelRuntimeFacade projects). Callers that wrote
@@ -159,13 +207,11 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
                 )
 
         executed_loop_results: list[dict[str, Any]] = []
-        # Check cooperative cancellation token if bound in project_state configuration
-        _cancel_token = None
-        if isinstance(locals().get("project_state"), dict):
-            _cfg = project_state.get("configuration") or {}
-            _cancel_token = _cfg.get("cancellation_token")
 
         for loop in executable_workflow.loops:
+            _cancel_token = self._resolve_cancellation_token(
+                execution_id_val, str(project_id), cfg_dict
+            )
             if _cancel_token is not None and getattr(_cancel_token, "is_cancelled", lambda: False)():
                 if hasattr(_cancel_token, "acknowledge"):
                     _cancel_token.acknowledge()
@@ -174,6 +220,8 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
             loop_context = {
                 "project_id": str(project_id),
                 "workflow_id": str(executable_workflow.workflow_id),
+                "execution_id": execution_id_val,
+                "correlation_id": str(correlation_uuid) if correlation_uuid else None,
                 "loop": loop,
                 "request_text": request_text,
             }
@@ -185,7 +233,8 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
                 event_category=EventCategory.LOOP,
                 aggregate_id=project_id,
                 aggregate_type="Project",
-                metadata={"loop_type": loop_type},
+                correlation_id=correlation_uuid,
+                metadata={"loop_type": loop_type, **({"execution_id": execution_id_val} if execution_id_val else {})},
             )
 
             # Publish loop.planning event
@@ -195,7 +244,8 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
                 event_category=EventCategory.LOOP,
                 aggregate_id=project_id,
                 aggregate_type="Project",
-                metadata={"loop_type": loop_type},
+                correlation_id=correlation_uuid,
+                metadata={"loop_type": loop_type, **({"execution_id": execution_id_val} if execution_id_val else {})},
             )
 
             # Publish loop.executing event
@@ -205,7 +255,8 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
                 event_category=EventCategory.LOOP,
                 aggregate_id=project_id,
                 aggregate_type="Project",
-                metadata={"loop_type": loop_type},
+                correlation_id=correlation_uuid,
+                metadata={"loop_type": loop_type, **({"execution_id": execution_id_val} if execution_id_val else {})},
             )
 
             # Orchestrate the loop
@@ -214,6 +265,14 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
                 loop_type=loop_type,
                 loop_context=loop_context,
             )
+            if execution_id_val and "execution_id" not in loop_result:
+                loop_result["execution_id"] = execution_id_val
+            if correlation_uuid and "correlation_id" not in loop_result:
+                loop_result["correlation_id"] = str(correlation_uuid)
+            if "workflow_id" not in loop_result:
+                loop_result["workflow_id"] = str(executable_workflow.workflow_id)
+            if "request_text" not in loop_result:
+                loop_result["request_text"] = request_text
             executed_loop_results.append(loop_result)
 
             # Handle loop completion
@@ -395,6 +454,15 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
         # permitted budget.
         # ──────────────────────────────────────────────────────────────────
 
+        # --- Check cooperative cancellation before remediation re-entry ---
+        _cancel_tok = self._resolve_cancellation_token(
+            loop_result.get("execution_id"), str(project_id)
+        )
+        if _cancel_tok is not None and getattr(_cancel_tok, "is_cancelled", lambda: False)():
+            if hasattr(_cancel_tok, "acknowledge"):
+                _cancel_tok.acknowledge()
+            return
+
         # --- Fail-closed: a remediation must name its loop ---
         loop_type = str(loop_result.get("loop_type", "")).strip()
         if not loop_type:
@@ -473,6 +541,8 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
         loop_context = {
             "project_id": str(project_id),
             "workflow_id": loop_result.get("workflow_id"),
+            "execution_id": loop_result.get("execution_id"),
+            "correlation_id": loop_result.get("correlation_id"),
             "loop": original_loop,
             "request_text": loop_result.get("request_text"),
             "c5": new_meta,  # budget is carried forward for the next boundary check
@@ -483,6 +553,14 @@ class DefaultOrchestrationEngine(OrchestrationEngine):
             loop_type=loop_type,
             loop_context=loop_context,
         )
+        if loop_result.get("execution_id") and "execution_id" not in re_entered:
+            re_entered["execution_id"] = loop_result.get("execution_id")
+        if loop_result.get("correlation_id") and "correlation_id" not in re_entered:
+            re_entered["correlation_id"] = loop_result.get("correlation_id")
+        if loop_result.get("workflow_id") and "workflow_id" not in re_entered:
+            re_entered["workflow_id"] = loop_result.get("workflow_id")
+        if loop_result.get("request_text") and "request_text" not in re_entered:
+            re_entered["request_text"] = loop_result.get("request_text")
 
         # Dispatch the re-entry result through the canonical completion path.
         # The branch logic in handle_loop_completion routes COMPLETE / ESCALATE /
@@ -769,6 +847,7 @@ class OrchestrationModule:
         runtime_state_manager: RuntimeStateManager | None = None,
         execution_continuity_manager: ExecutionContinuityManager | None = None,
         model_router: ModelRouter | None = None,
+        cancellation_lookup: Any | None = None,
     ):
         """
         Initialize the orchestration module.

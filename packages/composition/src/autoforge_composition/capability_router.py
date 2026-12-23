@@ -271,6 +271,7 @@ class CommercialCapabilityRouter:
         modernization_runner: Optional[Callable[..., Any]] = None,
         ai_adapter: Any | None = None,
         model_router: Any | None = None,
+        cancellation_lookup: Any | None = None,
     ) -> None:
         self._engine_factories: Dict[str, Callable[[], Any]] = dict(
             engine_factories or {}
@@ -278,7 +279,15 @@ class CommercialCapabilityRouter:
         self._modernization_runner = modernization_runner
         self._ai_adapter = ai_adapter
         self._model_router = model_router
+        self._cancellation_lookup = cancellation_lookup
         self._instances: Dict[str, Any] = {}
+
+    def set_cancellation_lookup(self, lookup: Any | None) -> None:
+        """Attach a transient cooperative cancellation lookup to router and cached engines."""
+        self._cancellation_lookup = lookup
+        for engine in self._instances.values():
+            if hasattr(engine, "set_cancellation_lookup"):
+                engine.set_cancellation_lookup(lookup)
 
     # ── registration ────────────────────────────────────────────────────────
 
@@ -341,6 +350,8 @@ class CommercialCapabilityRouter:
         engine = self._instances.get(canonical)
         if engine is None:
             engine = factory()
+            if self._cancellation_lookup is not None and hasattr(engine, "set_cancellation_lookup"):
+                engine.set_cancellation_lookup(self._cancellation_lookup)
             self._instances[canonical] = engine
 
         spec = self._build_specification(
@@ -754,6 +765,7 @@ def build_default_router(
     event_publisher: Optional[Callable[[Dict[str, Any]], None]] = None,
     ai_adapter: Any | None = None,
     model_router: Any | None = None,
+    cancellation_lookup: Any | None = None,
 ) -> CommercialCapabilityRouter:
     """Construct the router bound to all five real Commercial Power Engines.
 
@@ -792,7 +804,11 @@ def build_default_router(
         from autoforge_modernization.pipeline import ModernizationPipeline
         return ModernizationPipeline().run(**kwargs)
 
-    router = CommercialCapabilityRouter(ai_adapter=ai_adapter, model_router=model_router)
+    router = CommercialCapabilityRouter(
+        ai_adapter=ai_adapter,
+        model_router=model_router,
+        cancellation_lookup=cancellation_lookup,
+    )
     # The Automation and Migration engines reject a base specification by design
     # (their ``_resolve_spec`` raises on a type mismatch), so their typed specs
     # are built at the routing boundary. The engines are NOT modified.

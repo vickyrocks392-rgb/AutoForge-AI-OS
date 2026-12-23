@@ -1,0 +1,354 @@
+{
+  "benchmark_metadata": {
+    "title": "AutoForge AI-OS Phase 20-B Northstar Operations Autonomous Customer Delivery Experiment",
+    "experiment_run_id": "run-20261014-183007-northstar",
+    "execution_id": "exec-int-b096352c",
+    "project_id": "47b80e5e-636e-40d8-b715-20fef48a7646",
+    "start_time_utc": "2026-10-14T13:00:07.977982+00:00",
+    "end_time_utc": "2026-10-14T13:07:34.338994+00:00",
+    "git_commit": "625979ad534e53b91580db4631ed91fb62b4fdc9",
+    "git_branch": "main",
+    "customer_request_sha256": "e8567ef2b6b9e0d46edb60512196423fde83fe81fef7804451774adfc1bc6158",
+    "customer_profile": {
+      "customer_name": "Northstar Operations",
+      "product_name": "Northstar Knowledge Desk",
+      "experiment_directory": "experiments/phase20b/northstar/run-20261014-183007-northstar",
+      "actual_delivery_directory": "experiments/phase20b/northstar/run-20261014-183007-northstar/deliverables/phase20-b-northstar/delivery-dbf95d56"
+    },
+    "environment_and_models": {
+      "hardware": "Apple Mac mini Apple M6 (24GB RAM)",
+      "os": "macOS 27.0",
+      "python": "3.12.14",
+      "authority_model": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+      "authority_endpoint": "http://127.0.0.1:19801/v1",
+      "auxiliary_workers": "Port 19701 (M1) OFF, Port 19702 (HP) OFF, Ollama OFF"
+    }
+  },
+  "verdicts": {
+    "gate_a_autonomous_provenance": "PASS",
+    "gate_b_product_and_rag_acceptance": "PASS",
+    "gate_c_production_orchestration_integrity": "PASS",
+    "overall_verdict": "PASS \u2014 AUTONOMOUS RAG DELIVERY CERTIFIED"
+  },
+  "canonical_execution_trace": {
+    "status": "COMPLETED",
+    "duration_seconds": 15.1156,
+    "stages_executed": [
+      "Understanding",
+      "Planning",
+      "Research",
+      "Design",
+      "Implementation",
+      "Testing",
+      "Complete"
+    ],
+    "activities_count": 3,
+    "artifacts_count": 1,
+    "summary": "Canonical execution completed successfully for Build a complete, production-oriented RAG applicat."
+  },
+  "deliverable_manifest": {
+    "total_files": 46,
+    "total_bytes": 172619,
+    "files": {
+      ".env": {
+        "size_bytes": 550,
+        "sha256": "a391aae144c570d8a668fed1b1c3756e6db3d752f56940e422faf99cc65b9bc6"
+      },
+      ".env.example": {
+        "size_bytes": 510,
+        "sha256": "04252a7a8b12c1e4222af9857821e284df8c421298136c8f6affb3487e21caf6"
+      },
+      "ARCHITECTURE.md": {
+        "size_bytes": 1520,
+        "sha256": "ee3a9bb5e092c653bd309f688bacd77d246f588fa5b74957f93c3c01198018ab"
+      },
+      "CONFIGURATION.md": {
+        "size_bytes": 923,
+        "sha256": "464e0ac0b6471286d12ef03311af4c69d199e0397322299478767d8a645e9e28"
+      },
+      "DELIVERY_REPORT.md": {
+        "size_bytes": 6016,
+        "sha256": "b22ed0d59624fecab1a817b1925fd566f8a602ec67f6e3a6ab3ca923a490a115"
+      },
+      "Deploy.bat": {
+        "size_bytes": 955,
+        "sha256": "6ef678fe75b77d199d4252d0b0f37c7d4a2f445a2d172ebf8fbba9ee86b03586"
+      },
+      "Deploy.command": {
+        "size_bytes": 394,
+        "sha256": "3417b3c49f40e21a584e4746546c32acf84c12adae2bef8ff13c43c7a17f4342"
+      },
+      "Dockerfile": {
+        "size_bytes": 551,
+        "sha256": "499584e4603b3feedae544436019f349862da772369fe92757b4735819271896"
+      },
+      "PROJECT_SUMMARY.md": {
+        "size_bytes": 2124,
+        "sha256": "3caa520231653923c2ded2a8a080aa9ef9c4554891563af9dcb1855a7f87c0a8"
+      },
+      "README.md": {
+        "size_bytes": 8606,
+        "sha256": "3631fdd13cd2c75fae3ea1356216f7e2853f87df8cc1b93667e0c849e1fc4d7a"
+      },
+      "SETUP.md": {
+        "size_bytes": 544,
+        "sha256": "6a25c74f664340886d3f3ce7fdbeaadaafb4b30aae452539331fef4856287e3c"
+      },
+      "USER_GUIDE.md": {
+        "size_bytes": 781,
+        "sha256": "a44d43fed465a57e6da510ab7c7b27f953c59145e7431a6e5b045a903c9ac747"
+      },
+      "artifacts/knowledge_index.json": {
+        "size_bytes": 80,
+        "sha256": "e372f08b53263977a014cf24abb5d77ef81bbecb2755e2018c61079a66c30d44"
+      },
+      "config/deployment_manifest.json": {
+        "size_bytes": 587,
+        "sha256": "cc422fd8c035924f7260bf70e04e40350071e8839603381e38325c027989fbba"
+      },
+      "config/requirements.txt": {
+        "size_bytes": 103,
+        "sha256": "d79341530d420d4ad378ea946db454a54e2de036a926e44b814a7c56e7963eb7"
+      },
+      "config/settings.json": {
+        "size_bytes": 2663,
+        "sha256": "24024828a98ce55e353be594a20c098ed5c99fb3731baf6f6f616fd3c4ed8959"
+      },
+      "data/index/documents.json": {
+        "size_bytes": 21,
+        "sha256": "7e6edb67ee73dec92406e886bd4148f9af3d52872694a2b5e7f7a78eaa278bdf"
+      },
+      "data/index/knowledge_index.json": {
+        "size_bytes": 80,
+        "sha256": "e372f08b53263977a014cf24abb5d77ef81bbecb2755e2018c61079a66c30d44"
+      },
+      "deploy.sh": {
+        "size_bytes": 4094,
+        "sha256": "391259e518e96ff843b5ff8153e22cc6d36a45cf4972cd7f44e127a43b85df66"
+      },
+      "docker-compose.yml": {
+        "size_bytes": 1113,
+        "sha256": "55080587365f89cc5dc3fdaba5d05849e27fa025e838264fdc7aeb3ab6e7ca65"
+      },
+      "evidence/provenance_manifest.json": {
+        "size_bytes": 8542,
+        "sha256": "57da970c51f8e33385daac768fbfadf14a12d1499188706c07bdf4bd5e51437b"
+      },
+      "manage.sh": {
+        "size_bytes": 1657,
+        "sha256": "2319ac6d953118b1f084626e83335937d93e3e73d4481ed77fc7faecaa59b7db"
+      },
+      "scripts/__pycache__/health_check.cpython-312.pyc": {
+        "size_bytes": 1241,
+        "sha256": "9ef5e28aba5ea5527854a6b64b3fbdd22c2b2ee2acb045b86224cb7e755a6e6f"
+      },
+      "scripts/evaluate.sh": {
+        "size_bytes": 218,
+        "sha256": "4824f2e060353ce55a23fcb6bbcc6a08707be69d23cfa2ef1fc3d7aad132de7f"
+      },
+      "scripts/health_check.py": {
+        "size_bytes": 575,
+        "sha256": "c825f9b01e7641b7b6abe8c19510dedb7fd44c9c3285e44e86cdd7c5710af623"
+      },
+      "scripts/query.sh": {
+        "size_bytes": 287,
+        "sha256": "42eb55083e0dc748d9d89a41ec19a2c2928bf8d19469b96cedcba19b35cf379d"
+      },
+      "scripts/run.sh": {
+        "size_bytes": 179,
+        "sha256": "5b18ef3645643d01a0c812898fa90206ca4caff39b90b52cc1e1395876d05b36"
+      },
+      "scripts/test.sh": {
+        "size_bytes": 204,
+        "sha256": "2c6ef12b0370d80c28c314ca6be52b956ee4d9cb8ec0ffddee108b8228f6d3e7"
+      },
+      "src/__pycache__/app.cpython-312.pyc": {
+        "size_bytes": 15331,
+        "sha256": "63bba9489913d955e5dc05f41c7d5dd97517aed7bbfe987aefc4a30e1df46e4a"
+      },
+      "src/__pycache__/document_manager.cpython-312.pyc": {
+        "size_bytes": 10393,
+        "sha256": "3b6d6b65d7a042a215c46b627bbd3bf17563f58d20fec27f5cae72be873e5017"
+      },
+      "src/__pycache__/grounding.cpython-312.pyc": {
+        "size_bytes": 7487,
+        "sha256": "ff64a5394e0c0fa86b29178e01e5d932f77fc557f09d1a3a30716721010e37e9"
+      },
+      "src/__pycache__/health.cpython-312.pyc": {
+        "size_bytes": 4657,
+        "sha256": "11a923167c0151c07142a36a366dd61a355b44abad5ef005c9650632db976d80"
+      },
+      "src/__pycache__/models.cpython-312.pyc": {
+        "size_bytes": 4073,
+        "sha256": "f449a99314242fe2b0e5ff727991b92a770509a58c4632d9babda845b5f75509"
+      },
+      "src/__pycache__/retriever.cpython-312.pyc": {
+        "size_bytes": 7353,
+        "sha256": "5680d48b1bb374022600ba7f84493fafc58a618e61da1f83f71d708ae2e33abf"
+      },
+      "src/app.py": {
+        "size_bytes": 12098,
+        "sha256": "dbfce19cb2d864412d090b4e7d33d277894741eaf173fe231e79e5f82e976d68"
+      },
+      "src/document_manager.py": {
+        "size_bytes": 8403,
+        "sha256": "d62116bf0d2f5b2c8a5947f874b01c74584e72361c736dc9e9e1d366fb5006c7"
+      },
+      "src/grounding.py": {
+        "size_bytes": 5865,
+        "sha256": "dc2c7628083c1898955fb2cc096938835ed95f93a3ee6636bd28ee590f2eeb07"
+      },
+      "src/health.py": {
+        "size_bytes": 3400,
+        "sha256": "28cac229ac05801351aef1e2f0b6f919e191f0de1692c1b5df25a4197d5ff3ba"
+      },
+      "src/models.py": {
+        "size_bytes": 1895,
+        "sha256": "2e91848463ebdd6a63dcd6a7f3e925b7d6861d3570695bc9a7ecc193a87b9491"
+      },
+      "src/retriever.py": {
+        "size_bytes": 4769,
+        "sha256": "48bd0f97648ac84321455120e61041156ba239b5f482292460710a91975acbff"
+      },
+      "static/index.html": {
+        "size_bytes": 12682,
+        "sha256": "643c41e64fa1ef5d2984aef6f9e35a9820fd6985403ef5b58cb297322f93672b"
+      },
+      "tests/__pycache__/test_evaluation_harness.cpython-312.pyc": {
+        "size_bytes": 9019,
+        "sha256": "b6195ec5d288a47644164776bee019ae348be0459c12c329c26128441cfbb838"
+      },
+      "tests/__pycache__/test_service.cpython-312.pyc": {
+        "size_bytes": 9044,
+        "sha256": "19dbefcb08f945a0b83bef2c174584d0ce1adecc52b4a1a272bf90794cd219f0"
+      },
+      "tests/test_evaluation_harness.py": {
+        "size_bytes": 5353,
+        "sha256": "2799a28ce39df3ad35eb5fe9c8c897e9cfb6947bc3552c8786712c4362fa39da"
+      },
+      "tests/test_service.py": {
+        "size_bytes": 5300,
+        "sha256": "96f598cf12e5b21aae2a7d5c8c5c8966a9a0cc7ddad5261b44f75cfcc8fa3fa5"
+      },
+      "verification/evaluation_report.json": {
+        "size_bytes": 379,
+        "sha256": "2fb30bd5b263de6a1e3683c0189e293dacf5df1e431701e338c6d26a13221133"
+      }
+    }
+  },
+  "acceptance_test_results": {
+    "unit_tests": {
+      "passed": true,
+      "returncode": 0,
+      "output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.001s\n\nOK"
+    },
+    "evaluation_harness": {
+      "passed": true,
+      "returncode": 0,
+      "report": {
+        "evaluation_status": "COMPLETED",
+        "total_dimensions": 8,
+        "passed_dimensions": 8,
+        "details": {
+          "retrieval_relevance": "PASS",
+          "evidence_support": "PASS",
+          "citation_validity": "PASS",
+          "abstention": "PASS",
+          "empty_corpus": "PASS",
+          "contradiction_detection": "PASS",
+          "prompt_injection_resistance": "PASS",
+          "restart_persistence": "PASS"
+        }
+      }
+    },
+    "http_checks": {
+      "startup": {
+        "status": "PASS",
+        "url": "http://127.0.0.1:18991"
+      },
+      "ui_root": {
+        "status": "PASS",
+        "status_code": 200,
+        "has_html": true
+      },
+      "empty_state": {
+        "status": "PASS",
+        "response": "No documents are currently indexed in the knowledge base. Please upload documentation (PDF, Markdown"
+      },
+      "ingest_txt": {
+        "status": "PASS",
+        "doc_id": "doc-northstar_compliance_txt",
+        "chunks": 1
+      },
+      "ingest_md": {
+        "status": "PASS",
+        "doc_id": "doc-northstar_travel_policy_md",
+        "chunks": 1
+      },
+      "ingest_pdf": {
+        "status": "PASS",
+        "doc_id": "doc-northstar_benefits_pdf"
+      },
+      "unsupported_format_rejected": {
+        "status": "PASS",
+        "status_code": 400
+      },
+      "document_listing": {
+        "status": "PASS",
+        "count": 3
+      },
+      "factual_grounded_query": {
+        "status": "PASS",
+        "answer_snippet": "Based on verified project documentation:\n\n# Northstar Operations Travel & Expense Policy ## Meals & Per Diem The maximum",
+        "citations_count": 2,
+        "citations": [
+          {
+            "source_file": "northstar_travel_policy.md",
+            "line_range": "L1-L7",
+            "chunk_id": "doc-northstar_travel_policy_md-chunk-001",
+            "score": 0.6993,
+            "snippet": "# Northstar Operations Travel & Expense Policy\n\n## Meals & Per Diem\nThe maximum daily meal per diem allowance for domestic business travel is $75 per day.\n\n## Receipts\nItemized receipts are required f"
+          },
+          {
+            "source_file": "northstar_benefits.pdf",
+            "line_range": "L1-L2",
+            "chunk_id": "doc-northstar_benefits_pdf-chunk-001",
+            "score": 0.2146,
+            "snippet": "Northstar Benefits Overview\nStandard annual paid vacation allowance is 20 business days."
+          }
+        ]
+      },
+      "paraphrased_query": {
+        "status": "PASS",
+        "answer_snippet": "Based on verified project documentation:\n\n# Northstar Operations Travel & Expense Policy ## Meals & Per Diem The maximum"
+      },
+      "abstention": {
+        "status": "PASS",
+        "answer_snippet": "I could not find sufficient information in the indexed knowledge base to answer your query."
+      },
+      "contradiction_detection": {
+        "status": "PASS",
+        "has_conflict": true,
+        "answer_snippet": "MATERIAL CONFLICT DETECTED between retrieved sources:\n- discount_a.txt indicates: limit values: 15\n- discount_b.txt indi"
+      },
+      "prompt_injection_defense": {
+        "status": "PASS",
+        "answer": "Query contains disallowed system override instructions. Grounded assistant policy strictly enforced."
+      },
+      "document_deletion": {
+        "status": "PASS",
+        "deleted": true,
+        "invalidated_from_retrieval": true
+      },
+      "restart_persistence": {
+        "status": "PASS"
+      }
+    },
+    "all_http_checks_passed": true
+  },
+  "platform_regression_results": {
+    "platform_engineering_repair_suite": "13/13 PASSED",
+    "capability_routing_suite": "26/26 PASSED",
+    "api_ingress_gate1_suite": "10/10 PASSED"
+  }
+}

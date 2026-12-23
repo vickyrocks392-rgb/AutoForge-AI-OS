@@ -1,0 +1,1866 @@
+{
+  "preflight": {
+    "base_url": "http://127.0.0.1:19801/v1",
+    "healthy": true,
+    "models_count": 8,
+    "expected_model_present": true,
+    "primary_model": "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+    "models": [
+      "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+      "mlx-community/Devstral-Small-2-24B-Instruct-2512-4bit",
+      "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+      "mlx-community/Qwen3.5-9B-MLX-4bit",
+      "mlx-community/Qwen2.5-Coder-14B-Instruct-4bit",
+      "mlx-community/DeepSeek-Coder-V2-Lite-Instruct-4bit-mlx",
+      "mlx-community/Qwen3-Coder-30B-A3B-Instruct-3bit",
+      "mlx-community/Qwen3.5-4B-MLX-4bit"
+    ]
+  },
+  "runs": [
+    {
+      "run_id": "run_1_e8c114e0",
+      "run_index": 1,
+      "timestamp_utc": "2026-12-23T18:15:58.330014+00:00",
+      "duration_s": 124.12,
+      "runtime_config": {
+        "authority_model": "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+        "mlx_base_url": "http://127.0.0.1:19801/v1",
+        "capacity_manager_max_concurrency": 2,
+        "dispatcher_max_concurrent_workers": 4,
+        "models_routed": [
+          "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+          "ornith-9b",
+          "qwen2.5-coder-7b"
+        ],
+        "providers_routed": [
+          "local-m1"
+        ],
+        "inference_calls_count": 24,
+        "inference_latency_ms_min": 5175.24,
+        "inference_latency_ms_max": 22399.78,
+        "inference_latency_ms_avg": 17609.51
+      },
+      "experiment_23_workers": {
+        "total_logical_workers": 23,
+        "affected_workers_expected": 8,
+        "unaffected_workers_expected": 15,
+        "affected_tasks_identified": [
+          "task_02_architecture_engineer",
+          "task_04_backend_engineer",
+          "task_09_qa_engineer",
+          "task_15_legacy_integration_engineer",
+          "task_17_dependency_impact_analyst",
+          "task_19_migration_engineer",
+          "task_20_security_engineer",
+          "task_21_frontend_engineer"
+        ],
+        "direct_dependents": [
+          "task:task_02_architecture_engineer",
+          "task:task_04_backend_engineer",
+          "task:task_09_qa_engineer",
+          "task:task_15_legacy_integration_engineer",
+          "task:task_20_security_engineer",
+          "task:task_21_frontend_engineer"
+        ],
+        "transitive_dependents": [
+          "task:task_02_architecture_engineer",
+          "task:task_04_backend_engineer",
+          "task:task_09_qa_engineer",
+          "task:task_15_legacy_integration_engineer",
+          "task:task_17_dependency_impact_analyst",
+          "task:task_19_migration_engineer",
+          "task:task_20_security_engineer",
+          "task:task_21_frontend_engineer"
+        ],
+        "affected_dependency_edges_count": 8,
+        "total_graph_edges": 82,
+        "total_notices_delivered": 8,
+        "affected_notices_delivered": 8,
+        "unaffected_notices_delivered": 0,
+        "in_flight_before_invalidation": [
+          "task_20_security_engineer",
+          "task_21_frontend_engineer",
+          "task_22_documentation_engineer",
+          "task_23_ui_designer"
+        ],
+        "handle_states_after_invalidation": {
+          "task_20_security_engineer": {
+            "notices_count": 1,
+            "stale_entities": [
+              "assumption:auth_protocol_v1"
+            ],
+            "context_stale_dependencies": [
+              "assumption:auth_protocol_v1"
+            ],
+            "interrupted": false
+          },
+          "task_21_frontend_engineer": {
+            "notices_count": 1,
+            "stale_entities": [
+              "assumption:auth_protocol_v1"
+            ],
+            "context_stale_dependencies": [
+              "assumption:auth_protocol_v1"
+            ],
+            "interrupted": false
+          },
+          "task_22_documentation_engineer": {
+            "notices_count": 0,
+            "stale_entities": [],
+            "context_stale_dependencies": [],
+            "interrupted": false
+          },
+          "task_23_ui_designer": {
+            "notices_count": 0,
+            "stale_entities": [],
+            "context_stale_dependencies": [],
+            "interrupted": false
+          }
+        },
+        "remaining_in_flight_after_completion": [],
+        "all_handles_cleaned_up": true
+      },
+      "invalidation_propagation": {
+        "primary_event": {
+          "event_id": "fed59903-518d-40f1-ab83-a67a9ae0c0a7",
+          "entity_id": "assumption:auth_protocol_v1",
+          "previous_version": 1,
+          "new_version": 2,
+          "sequence_version": 2
+        },
+        "duplicate_event_ignored": true,
+        "stale_event": {
+          "event_id": "9f19ec34-156b-4359-9205-5d6013e6151b",
+          "sequence_version": 0,
+          "ignored": true
+        },
+        "emitted_bus_events_count": 3,
+        "context_refreshed_events_count": 2
+      },
+      "confidence_and_diagnosis": {
+        "kat18b_live_diagnosis": {
+          "latency_ms": 9214.06,
+          "confidence_status": "SUPPORTED",
+          "confidence_score": 0.95,
+          "confidence_reasons": [
+            "Diagnosis aligns with captured failure evidence."
+          ],
+          "evidence_references": [
+            "exception:ZeroDivisionError",
+            "file:calc.py",
+            "test:FAILED test_calc.py::test_divide_by_zero - ZeroDivisionError: division by zero"
+          ],
+          "repair_blocked": false,
+          "root_cause": "The `divide` function in `calc.py` does not handle division by zero, causing a `ZeroDivisionError` to be raised at runtime. The test `test_divide_by_zero` expects `divide(10, 0)` to return `0`, but the function performs a raw `a / b` operation without any guard against `b == 0`.",
+          "affected_files": [
+            "calc.py"
+          ]
+        },
+        "cases": [
+          {
+            "case": "SUPPORTED",
+            "original_diagnosis": {
+              "root_cause": "ZeroDivisionError in calc.py divide() when b == 0",
+              "failure_mechanism": "divide(10, 0) raises ZeroDivisionError because b is not guarded.",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Return 0.0 when b == 0 in calc.py",
+              "confidence_score": 0.9,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:15:57.966482Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "SUPPORTED",
+            "confidence_score": 0.9,
+            "confidence_reasons": [
+              "Diagnosis aligns with captured failure evidence."
+            ],
+            "evidence_references": [
+              "exception:ZeroDivisionError",
+              "file:calc.py",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": false,
+            "check_repair_proposal_safety_passed": true,
+            "check_repair_proposal_safety_reason": "Repair proposal passed safety checks.",
+            "engineering_loop_permitted_repair": true
+          },
+          {
+            "case": "CONTRADICTED",
+            "original_diagnosis": {
+              "root_cause": "All tests pass with no error",
+              "failure_mechanism": "Succeeded without any failure in nonexistent_ghost_module.py",
+              "affected_files": [
+                "nonexistent_ghost_module.py"
+              ],
+              "suggested_fix": "No changes needed",
+              "confidence_score": 0.95,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:15:57.966499Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "CONTRADICTED",
+            "confidence_score": 0.25,
+            "confidence_reasons": [
+              "Diagnosis claims success/no-error despite captured failure evidence.",
+              "Captured exception(s) ['ZeroDivisionError'] were not referenced by the diagnosis.",
+              "Diagnosis references source location(s) not present in evidence: ['nonexistent_ghost_module.py']."
+            ],
+            "evidence_references": [
+              "exit_code=1",
+              "exception:ZeroDivisionError",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": true,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair blocked due to diagnosis status CONTRADICTED: Diagnosis claims success/no-error despite captured failure evidence.; Captured exception(s) ['ZeroDivisionError'] were not referenced by the diagnosis.; Diagnosis references source location(s) not present in evidence: ['nonexistent_ghost_module.py'].",
+            "engineering_loop_permitted_repair": false
+          },
+          {
+            "case": "INSUFFICIENT_EVIDENCE",
+            "original_diagnosis": {
+              "root_cause": "Unknown failure",
+              "failure_mechanism": "Assumed syntax issue",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Rewrite calc.py",
+              "confidence_score": 0.85,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:15:57.966513Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": null,
+              "failed_tests": [],
+              "exceptions": [],
+              "changed_files": [],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "INSUFFICIENT_EVIDENCE",
+            "confidence_score": 0.3,
+            "confidence_reasons": [
+              "No captured exceptions, failed tests, or command output in evidence."
+            ],
+            "evidence_references": [],
+            "repair_blocked": true,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair blocked due to diagnosis status INSUFFICIENT_EVIDENCE: No captured exceptions, failed tests, or command output in evidence.",
+            "engineering_loop_permitted_repair": false
+          },
+          {
+            "case": "REPEATED_FAILURE",
+            "original_diagnosis": {
+              "root_cause": "ZeroDivisionError in calc.py divide() when b == 0",
+              "failure_mechanism": "divide(10, 0) raises ZeroDivisionError because b is not guarded.",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Return 0.0 when b == 0 in calc.py",
+              "confidence_score": 0.9,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:15:57.966482Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 1
+            },
+            "confidence_status": "PARTIALLY_SUPPORTED",
+            "confidence_score": 0.45,
+            "confidence_reasons": [
+              "Root cause repeats prior failed iteration 1."
+            ],
+            "evidence_references": [
+              "exception:ZeroDivisionError",
+              "file:calc.py",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": false,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair proposal is identical to prior failed attempt #1.",
+            "engineering_loop_permitted_repair": null
+          }
+        ]
+      },
+      "worker_records": [
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_01_research_engineer",
+          "worker_type": "research_engineer",
+          "worker_id": "special_worker_research_engineer_1_f15f67",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 10.545,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_02_architecture_engineer",
+          "worker_type": "architecture_engineer",
+          "worker_id": "special_worker_architecture_engineer_2_68b661",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 10.827,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_03_planning_engineer",
+          "worker_type": "planning_engineer",
+          "worker_id": "special_worker_planning_engineer_3_540f8e",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.698,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_04_backend_engineer",
+          "worker_type": "backend_engineer",
+          "worker_id": "special_worker_backend_engineer_4_070a98",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 7,
+          "duration_s": 43.399,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_05_database_engineer",
+          "worker_type": "database_engineer",
+          "worker_id": "special_worker_database_engineer_5_ff9ae6",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.149,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_06_ml_engineer",
+          "worker_type": "ml_engineer",
+          "worker_id": "special_worker_ml_engineer_6_36e710",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.286,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_07_infrastructure_engineer",
+          "worker_type": "infrastructure_engineer",
+          "worker_id": "special_worker_infrastructure_engineer_7_a17abd",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.243,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_08_devops_engineer",
+          "worker_type": "devops_engineer",
+          "worker_id": "special_worker_devops_engineer_8_c92a92",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.314,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_09_qa_engineer",
+          "worker_type": "qa_engineer",
+          "worker_id": "special_worker_qa_engineer_9_1e3ee1",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 22.374,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_10_performance_engineer",
+          "worker_type": "performance_engineer",
+          "worker_id": "special_worker_performance_engineer_10_c24692",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.383,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_11_legacy_systems_research_engineer",
+          "worker_type": "legacy_systems_research_engineer",
+          "worker_id": "special_worker_legacy_systems_research_engineer_11_7ec72d",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 0.001,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_12_legacy_code_archaeologist",
+          "worker_type": "legacy_code_archaeologist",
+          "worker_id": "special_worker_legacy_code_archaeologist_12_21ac21",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.426,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_13_legacy_architecture_analyst",
+          "worker_type": "legacy_architecture_analyst",
+          "worker_id": "special_worker_legacy_architecture_analyst_13_c0a607",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.598,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_14_legacy_data_engineer",
+          "worker_type": "legacy_data_engineer",
+          "worker_id": "special_worker_legacy_data_engineer_14_8da982",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.616,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_15_legacy_integration_engineer",
+          "worker_type": "legacy_integration_engineer",
+          "worker_id": "special_worker_legacy_integration_engineer_15_d4ef60",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.519,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_16_business_rules_analyst",
+          "worker_type": "business_rules_analyst",
+          "worker_id": "special_worker_business_rules_analyst_16_458e26",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 0.001,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_17_dependency_impact_analyst",
+          "worker_type": "dependency_impact_analyst",
+          "worker_id": "special_worker_dependency_impact_analyst_17_ebeecb",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.435,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_18_modernization_architect",
+          "worker_type": "modernization_architect",
+          "worker_id": "special_worker_modernization_architect_18_82dae6",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.094,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_19_migration_engineer",
+          "worker_type": "migration_engineer",
+          "worker_id": "special_worker_migration_engineer_19_a93eb8",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 19.346,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_20_security_engineer",
+          "worker_type": "security_engineer",
+          "worker_id": "special_worker_security_engineer_20_364980",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 5.176,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_21_frontend_engineer",
+          "worker_type": "frontend_engineer",
+          "worker_id": "error",
+          "expected_affected": true,
+          "passed": false,
+          "artifacts_count": 0,
+          "duration_s": 20.542,
+          "error": "AI implementation generation failed or was not configured for task 'POC frontend_engineer'. Deterministic fallback is disabled for this AI-required worker.",
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_22_documentation_engineer",
+          "worker_type": "documentation_engineer",
+          "worker_id": "special_worker_documentation_engineer_22_265763",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 15.53,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_1_e8c114e0",
+          "task_id": "task_23_ui_designer",
+          "worker_type": "ui_designer",
+          "worker_id": "special_worker_ui_designer_23_b45094",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.945,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        }
+      ]
+    },
+    {
+      "run_id": "run_2_b2fc643c",
+      "run_index": 2,
+      "timestamp_utc": "2026-12-23T18:17:56.594684+00:00",
+      "duration_s": 118.26,
+      "runtime_config": {
+        "authority_model": "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+        "mlx_base_url": "http://127.0.0.1:19801/v1",
+        "capacity_manager_max_concurrency": 2,
+        "dispatcher_max_concurrent_workers": 4,
+        "models_routed": [
+          "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+          "ornith-9b",
+          "qwen2.5-coder-7b"
+        ],
+        "providers_routed": [
+          "local-m1"
+        ],
+        "inference_calls_count": 24,
+        "inference_latency_ms_min": 4464.21,
+        "inference_latency_ms_max": 20713.19,
+        "inference_latency_ms_avg": 15516.68
+      },
+      "experiment_23_workers": {
+        "total_logical_workers": 23,
+        "affected_workers_expected": 8,
+        "unaffected_workers_expected": 15,
+        "affected_tasks_identified": [
+          "task_02_architecture_engineer",
+          "task_04_backend_engineer",
+          "task_09_qa_engineer",
+          "task_15_legacy_integration_engineer",
+          "task_17_dependency_impact_analyst",
+          "task_19_migration_engineer",
+          "task_20_security_engineer",
+          "task_21_frontend_engineer"
+        ],
+        "direct_dependents": [
+          "task:task_02_architecture_engineer",
+          "task:task_04_backend_engineer",
+          "task:task_09_qa_engineer",
+          "task:task_15_legacy_integration_engineer",
+          "task:task_20_security_engineer",
+          "task:task_21_frontend_engineer"
+        ],
+        "transitive_dependents": [
+          "task:task_02_architecture_engineer",
+          "task:task_04_backend_engineer",
+          "task:task_09_qa_engineer",
+          "task:task_15_legacy_integration_engineer",
+          "task:task_17_dependency_impact_analyst",
+          "task:task_19_migration_engineer",
+          "task:task_20_security_engineer",
+          "task:task_21_frontend_engineer"
+        ],
+        "affected_dependency_edges_count": 8,
+        "total_graph_edges": 83,
+        "total_notices_delivered": 8,
+        "affected_notices_delivered": 8,
+        "unaffected_notices_delivered": 0,
+        "in_flight_before_invalidation": [
+          "task_20_security_engineer",
+          "task_21_frontend_engineer",
+          "task_22_documentation_engineer",
+          "task_23_ui_designer"
+        ],
+        "handle_states_after_invalidation": {
+          "task_20_security_engineer": {
+            "notices_count": 1,
+            "stale_entities": [
+              "assumption:auth_protocol_v1"
+            ],
+            "context_stale_dependencies": [
+              "assumption:auth_protocol_v1"
+            ],
+            "interrupted": false
+          },
+          "task_21_frontend_engineer": {
+            "notices_count": 1,
+            "stale_entities": [
+              "assumption:auth_protocol_v1"
+            ],
+            "context_stale_dependencies": [
+              "assumption:auth_protocol_v1"
+            ],
+            "interrupted": false
+          },
+          "task_22_documentation_engineer": {
+            "notices_count": 0,
+            "stale_entities": [],
+            "context_stale_dependencies": [],
+            "interrupted": false
+          },
+          "task_23_ui_designer": {
+            "notices_count": 0,
+            "stale_entities": [],
+            "context_stale_dependencies": [],
+            "interrupted": false
+          }
+        },
+        "remaining_in_flight_after_completion": [],
+        "all_handles_cleaned_up": true
+      },
+      "invalidation_propagation": {
+        "primary_event": {
+          "event_id": "01f13df5-c65b-4f7f-ae89-5d45339a449e",
+          "entity_id": "assumption:auth_protocol_v1",
+          "previous_version": 1,
+          "new_version": 2,
+          "sequence_version": 2
+        },
+        "duplicate_event_ignored": true,
+        "stale_event": {
+          "event_id": "eeb16209-8d92-4a31-add4-7493a9fc97e1",
+          "sequence_version": 0,
+          "ignored": true
+        },
+        "emitted_bus_events_count": 3,
+        "context_refreshed_events_count": 2
+      },
+      "confidence_and_diagnosis": {
+        "kat18b_live_diagnosis": {
+          "latency_ms": 11295.6,
+          "confidence_status": "SUPPORTED",
+          "confidence_score": 0.95,
+          "confidence_reasons": [
+            "Diagnosis aligns with captured failure evidence."
+          ],
+          "evidence_references": [
+            "exception:ZeroDivisionError",
+            "file:calc.py",
+            "test:FAILED test_calc.py::test_divide_by_zero - ZeroDivisionError: division by zero"
+          ],
+          "repair_blocked": false,
+          "root_cause": "The `divide` function in `calc.py` performs a raw division `a / b` without any guard against `b == 0`. When called with `divide(10, 0)`, Python raises a `ZeroDivisionError` instead of returning the expected value of `0`.",
+          "affected_files": [
+            "calc.py"
+          ]
+        },
+        "cases": [
+          {
+            "case": "SUPPORTED",
+            "original_diagnosis": {
+              "root_cause": "ZeroDivisionError in calc.py divide() when b == 0",
+              "failure_mechanism": "divide(10, 0) raises ZeroDivisionError because b is not guarded.",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Return 0.0 when b == 0 in calc.py",
+              "confidence_score": 0.9,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:17:56.230886Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "SUPPORTED",
+            "confidence_score": 0.9,
+            "confidence_reasons": [
+              "Diagnosis aligns with captured failure evidence."
+            ],
+            "evidence_references": [
+              "exception:ZeroDivisionError",
+              "file:calc.py",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": false,
+            "check_repair_proposal_safety_passed": true,
+            "check_repair_proposal_safety_reason": "Repair proposal passed safety checks.",
+            "engineering_loop_permitted_repair": true
+          },
+          {
+            "case": "CONTRADICTED",
+            "original_diagnosis": {
+              "root_cause": "All tests pass with no error",
+              "failure_mechanism": "Succeeded without any failure in nonexistent_ghost_module.py",
+              "affected_files": [
+                "nonexistent_ghost_module.py"
+              ],
+              "suggested_fix": "No changes needed",
+              "confidence_score": 0.95,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:17:56.230899Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "CONTRADICTED",
+            "confidence_score": 0.25,
+            "confidence_reasons": [
+              "Diagnosis claims success/no-error despite captured failure evidence.",
+              "Captured exception(s) ['ZeroDivisionError'] were not referenced by the diagnosis.",
+              "Diagnosis references source location(s) not present in evidence: ['nonexistent_ghost_module.py']."
+            ],
+            "evidence_references": [
+              "exit_code=1",
+              "exception:ZeroDivisionError",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": true,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair blocked due to diagnosis status CONTRADICTED: Diagnosis claims success/no-error despite captured failure evidence.; Captured exception(s) ['ZeroDivisionError'] were not referenced by the diagnosis.; Diagnosis references source location(s) not present in evidence: ['nonexistent_ghost_module.py'].",
+            "engineering_loop_permitted_repair": false
+          },
+          {
+            "case": "INSUFFICIENT_EVIDENCE",
+            "original_diagnosis": {
+              "root_cause": "Unknown failure",
+              "failure_mechanism": "Assumed syntax issue",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Rewrite calc.py",
+              "confidence_score": 0.85,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:17:56.230911Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": null,
+              "failed_tests": [],
+              "exceptions": [],
+              "changed_files": [],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "INSUFFICIENT_EVIDENCE",
+            "confidence_score": 0.3,
+            "confidence_reasons": [
+              "No captured exceptions, failed tests, or command output in evidence."
+            ],
+            "evidence_references": [],
+            "repair_blocked": true,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair blocked due to diagnosis status INSUFFICIENT_EVIDENCE: No captured exceptions, failed tests, or command output in evidence.",
+            "engineering_loop_permitted_repair": false
+          },
+          {
+            "case": "REPEATED_FAILURE",
+            "original_diagnosis": {
+              "root_cause": "ZeroDivisionError in calc.py divide() when b == 0",
+              "failure_mechanism": "divide(10, 0) raises ZeroDivisionError because b is not guarded.",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Return 0.0 when b == 0 in calc.py",
+              "confidence_score": 0.9,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:17:56.230886Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 1
+            },
+            "confidence_status": "PARTIALLY_SUPPORTED",
+            "confidence_score": 0.45,
+            "confidence_reasons": [
+              "Root cause repeats prior failed iteration 1."
+            ],
+            "evidence_references": [
+              "exception:ZeroDivisionError",
+              "file:calc.py",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": false,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair proposal is identical to prior failed attempt #1.",
+            "engineering_loop_permitted_repair": null
+          }
+        ]
+      },
+      "worker_records": [
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_01_research_engineer",
+          "worker_type": "research_engineer",
+          "worker_id": "special_worker_research_engineer_1_9d2451",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 10.308,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_02_architecture_engineer",
+          "worker_type": "architecture_engineer",
+          "worker_id": "special_worker_architecture_engineer_2_a27943",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 10.589,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_03_planning_engineer",
+          "worker_type": "planning_engineer",
+          "worker_id": "special_worker_planning_engineer_3_2b00bb",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.387,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_04_backend_engineer",
+          "worker_type": "backend_engineer",
+          "worker_id": "special_worker_backend_engineer_4_95adc5",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 6,
+          "duration_s": 38.108,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_05_database_engineer",
+          "worker_type": "database_engineer",
+          "worker_id": "special_worker_database_engineer_5_9c9e58",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.142,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_06_ml_engineer",
+          "worker_type": "ml_engineer",
+          "worker_id": "special_worker_ml_engineer_6_a26d50",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.34,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_07_infrastructure_engineer",
+          "worker_type": "infrastructure_engineer",
+          "worker_id": "special_worker_infrastructure_engineer_7_2dd1ca",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.714,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_08_devops_engineer",
+          "worker_type": "devops_engineer",
+          "worker_id": "special_worker_devops_engineer_8_43d5bc",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 17.834,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_09_qa_engineer",
+          "worker_type": "qa_engineer",
+          "worker_id": "special_worker_qa_engineer_9_2f39d3",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.424,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_10_performance_engineer",
+          "worker_type": "performance_engineer",
+          "worker_id": "special_worker_performance_engineer_10_329d01",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 14.427,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_11_legacy_systems_research_engineer",
+          "worker_type": "legacy_systems_research_engineer",
+          "worker_id": "special_worker_legacy_systems_research_engineer_11_b3b637",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 0.001,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_12_legacy_code_archaeologist",
+          "worker_type": "legacy_code_archaeologist",
+          "worker_id": "special_worker_legacy_code_archaeologist_12_764a2a",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.515,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_13_legacy_architecture_analyst",
+          "worker_type": "legacy_architecture_analyst",
+          "worker_id": "special_worker_legacy_architecture_analyst_13_80a821",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 14.512,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_14_legacy_data_engineer",
+          "worker_type": "legacy_data_engineer",
+          "worker_id": "special_worker_legacy_data_engineer_14_82611f",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.557,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_15_legacy_integration_engineer",
+          "worker_type": "legacy_integration_engineer",
+          "worker_id": "special_worker_legacy_integration_engineer_15_73c443",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.563,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_16_business_rules_analyst",
+          "worker_type": "business_rules_analyst",
+          "worker_id": "special_worker_business_rules_analyst_16_c6fcd6",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 0.001,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_17_dependency_impact_analyst",
+          "worker_type": "dependency_impact_analyst",
+          "worker_id": "special_worker_dependency_impact_analyst_17_b6ecc9",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 15.172,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_18_modernization_architect",
+          "worker_type": "modernization_architect",
+          "worker_id": "special_worker_modernization_architect_18_3dee17",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.22,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_19_migration_engineer",
+          "worker_type": "migration_engineer",
+          "worker_id": "special_worker_migration_engineer_19_711fa9",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 13.899,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_20_security_engineer",
+          "worker_type": "security_engineer",
+          "worker_id": "special_worker_security_engineer_20_907d64",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 8.96,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_21_frontend_engineer",
+          "worker_type": "frontend_engineer",
+          "worker_id": "error",
+          "expected_affected": true,
+          "passed": false,
+          "artifacts_count": 0,
+          "duration_s": 20.693,
+          "error": "AI implementation generation failed or was not configured for task 'POC frontend_engineer'. Deterministic fallback is disabled for this AI-required worker.",
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_22_documentation_engineer",
+          "worker_type": "documentation_engineer",
+          "worker_id": "special_worker_documentation_engineer_22_835f7e",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 8.197,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_2_b2fc643c",
+          "task_id": "task_23_ui_designer",
+          "worker_type": "ui_designer",
+          "worker_id": "special_worker_ui_designer_23_ba41e4",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 4.579,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        }
+      ]
+    },
+    {
+      "run_id": "run_3_92d086f6",
+      "run_index": 3,
+      "timestamp_utc": "2026-12-23T18:19:59.591878+00:00",
+      "duration_s": 123.0,
+      "runtime_config": {
+        "authority_model": "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+        "mlx_base_url": "http://127.0.0.1:19801/v1",
+        "capacity_manager_max_concurrency": 2,
+        "dispatcher_max_concurrent_workers": 4,
+        "models_routed": [
+          "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+          "ornith-9b",
+          "qwen2.5-coder-7b"
+        ],
+        "providers_routed": [
+          "local-m1"
+        ],
+        "inference_calls_count": 24,
+        "inference_latency_ms_min": 8453.56,
+        "inference_latency_ms_max": 21090.52,
+        "inference_latency_ms_avg": 17116.55
+      },
+      "experiment_23_workers": {
+        "total_logical_workers": 23,
+        "affected_workers_expected": 8,
+        "unaffected_workers_expected": 15,
+        "affected_tasks_identified": [
+          "task_02_architecture_engineer",
+          "task_04_backend_engineer",
+          "task_09_qa_engineer",
+          "task_15_legacy_integration_engineer",
+          "task_17_dependency_impact_analyst",
+          "task_19_migration_engineer",
+          "task_20_security_engineer",
+          "task_21_frontend_engineer"
+        ],
+        "direct_dependents": [
+          "task:task_02_architecture_engineer",
+          "task:task_04_backend_engineer",
+          "task:task_09_qa_engineer",
+          "task:task_15_legacy_integration_engineer",
+          "task:task_20_security_engineer",
+          "task:task_21_frontend_engineer"
+        ],
+        "transitive_dependents": [
+          "task:task_02_architecture_engineer",
+          "task:task_04_backend_engineer",
+          "task:task_09_qa_engineer",
+          "task:task_15_legacy_integration_engineer",
+          "task:task_17_dependency_impact_analyst",
+          "task:task_19_migration_engineer",
+          "task:task_20_security_engineer",
+          "task:task_21_frontend_engineer"
+        ],
+        "affected_dependency_edges_count": 8,
+        "total_graph_edges": 83,
+        "total_notices_delivered": 8,
+        "affected_notices_delivered": 8,
+        "unaffected_notices_delivered": 0,
+        "in_flight_before_invalidation": [
+          "task_20_security_engineer",
+          "task_21_frontend_engineer",
+          "task_22_documentation_engineer",
+          "task_23_ui_designer"
+        ],
+        "handle_states_after_invalidation": {
+          "task_20_security_engineer": {
+            "notices_count": 1,
+            "stale_entities": [
+              "assumption:auth_protocol_v1"
+            ],
+            "context_stale_dependencies": [
+              "assumption:auth_protocol_v1"
+            ],
+            "interrupted": false
+          },
+          "task_21_frontend_engineer": {
+            "notices_count": 1,
+            "stale_entities": [
+              "assumption:auth_protocol_v1"
+            ],
+            "context_stale_dependencies": [
+              "assumption:auth_protocol_v1"
+            ],
+            "interrupted": false
+          },
+          "task_22_documentation_engineer": {
+            "notices_count": 0,
+            "stale_entities": [],
+            "context_stale_dependencies": [],
+            "interrupted": false
+          },
+          "task_23_ui_designer": {
+            "notices_count": 0,
+            "stale_entities": [],
+            "context_stale_dependencies": [],
+            "interrupted": false
+          }
+        },
+        "remaining_in_flight_after_completion": [],
+        "all_handles_cleaned_up": true
+      },
+      "invalidation_propagation": {
+        "primary_event": {
+          "event_id": "83e74e2f-fbf1-4aa4-9b50-f2986d4e8a97",
+          "entity_id": "assumption:auth_protocol_v1",
+          "previous_version": 1,
+          "new_version": 2,
+          "sequence_version": 2
+        },
+        "duplicate_event_ignored": true,
+        "stale_event": {
+          "event_id": "5c6af135-4e8a-4cf4-b40c-f87e4b3c6b8b",
+          "sequence_version": 0,
+          "ignored": true
+        },
+        "emitted_bus_events_count": 3,
+        "context_refreshed_events_count": 2
+      },
+      "confidence_and_diagnosis": {
+        "kat18b_live_diagnosis": {
+          "latency_ms": 8453.88,
+          "confidence_status": "SUPPORTED",
+          "confidence_score": 0.95,
+          "confidence_reasons": [
+            "Diagnosis aligns with captured failure evidence."
+          ],
+          "evidence_references": [
+            "exception:ZeroDivisionError",
+            "file:calc.py",
+            "test:FAILED test_calc.py::test_divide_by_zero - ZeroDivisionError: division by zero"
+          ],
+          "repair_blocked": false,
+          "root_cause": "The `divide` function in `calc.py` performs a raw division `a / b` without handling the case where `b` is zero, causing a `ZeroDivisionError` at runtime. The test `test_divide_by_zero` expects `divide(10, 0)` to return `0`, but the function crashes instead.",
+          "affected_files": [
+            "calc.py"
+          ]
+        },
+        "cases": [
+          {
+            "case": "SUPPORTED",
+            "original_diagnosis": {
+              "root_cause": "ZeroDivisionError in calc.py divide() when b == 0",
+              "failure_mechanism": "divide(10, 0) raises ZeroDivisionError because b is not guarded.",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Return 0.0 when b == 0 in calc.py",
+              "confidence_score": 0.9,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:19:59.223585Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "SUPPORTED",
+            "confidence_score": 0.9,
+            "confidence_reasons": [
+              "Diagnosis aligns with captured failure evidence."
+            ],
+            "evidence_references": [
+              "exception:ZeroDivisionError",
+              "file:calc.py",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": false,
+            "check_repair_proposal_safety_passed": true,
+            "check_repair_proposal_safety_reason": "Repair proposal passed safety checks.",
+            "engineering_loop_permitted_repair": true
+          },
+          {
+            "case": "CONTRADICTED",
+            "original_diagnosis": {
+              "root_cause": "All tests pass with no error",
+              "failure_mechanism": "Succeeded without any failure in nonexistent_ghost_module.py",
+              "affected_files": [
+                "nonexistent_ghost_module.py"
+              ],
+              "suggested_fix": "No changes needed",
+              "confidence_score": 0.95,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:19:59.223599Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "CONTRADICTED",
+            "confidence_score": 0.25,
+            "confidence_reasons": [
+              "Diagnosis claims success/no-error despite captured failure evidence.",
+              "Captured exception(s) ['ZeroDivisionError'] were not referenced by the diagnosis.",
+              "Diagnosis references source location(s) not present in evidence: ['nonexistent_ghost_module.py']."
+            ],
+            "evidence_references": [
+              "exit_code=1",
+              "exception:ZeroDivisionError",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": true,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair blocked due to diagnosis status CONTRADICTED: Diagnosis claims success/no-error despite captured failure evidence.; Captured exception(s) ['ZeroDivisionError'] were not referenced by the diagnosis.; Diagnosis references source location(s) not present in evidence: ['nonexistent_ghost_module.py'].",
+            "engineering_loop_permitted_repair": false
+          },
+          {
+            "case": "INSUFFICIENT_EVIDENCE",
+            "original_diagnosis": {
+              "root_cause": "Unknown failure",
+              "failure_mechanism": "Assumed syntax issue",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Rewrite calc.py",
+              "confidence_score": 0.85,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:19:59.223610Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": null,
+              "failed_tests": [],
+              "exceptions": [],
+              "changed_files": [],
+              "prior_attempts_count": 0
+            },
+            "confidence_status": "INSUFFICIENT_EVIDENCE",
+            "confidence_score": 0.3,
+            "confidence_reasons": [
+              "No captured exceptions, failed tests, or command output in evidence."
+            ],
+            "evidence_references": [],
+            "repair_blocked": true,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair blocked due to diagnosis status INSUFFICIENT_EVIDENCE: No captured exceptions, failed tests, or command output in evidence.",
+            "engineering_loop_permitted_repair": false
+          },
+          {
+            "case": "REPEATED_FAILURE",
+            "original_diagnosis": {
+              "root_cause": "ZeroDivisionError in calc.py divide() when b == 0",
+              "failure_mechanism": "divide(10, 0) raises ZeroDivisionError because b is not guarded.",
+              "affected_files": [
+                "calc.py"
+              ],
+              "suggested_fix": "Return 0.0 when b == 0 in calc.py",
+              "confidence_score": 0.9,
+              "confidence_status": "UNVERIFIED",
+              "confidence_reasons": [],
+              "evidence_references": [],
+              "repair_blocked": false,
+              "diagnosed_at": "2026-12-23T18:19:59.223585Z"
+            },
+            "captured_evidence_summary": {
+              "exit_code": 1,
+              "failed_tests": [
+                "test_calc.py::test_divide_by_zero"
+              ],
+              "exceptions": [
+                "ZeroDivisionError: division by zero"
+              ],
+              "changed_files": [
+                "calc.py",
+                "test_calc.py"
+              ],
+              "prior_attempts_count": 1
+            },
+            "confidence_status": "PARTIALLY_SUPPORTED",
+            "confidence_score": 0.45,
+            "confidence_reasons": [
+              "Root cause repeats prior failed iteration 1."
+            ],
+            "evidence_references": [
+              "exception:ZeroDivisionError",
+              "file:calc.py",
+              "test:test_calc.py::test_divide_by_zero"
+            ],
+            "repair_blocked": false,
+            "check_repair_proposal_safety_passed": false,
+            "check_repair_proposal_safety_reason": "Repair proposal is identical to prior failed attempt #1.",
+            "engineering_loop_permitted_repair": null
+          }
+        ]
+      },
+      "worker_records": [
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_01_research_engineer",
+          "worker_type": "research_engineer",
+          "worker_id": "special_worker_research_engineer_1_ceaa87",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 10.346,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_02_architecture_engineer",
+          "worker_type": "architecture_engineer",
+          "worker_id": "special_worker_architecture_engineer_2_f44640",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 10.633,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_03_planning_engineer",
+          "worker_type": "planning_engineer",
+          "worker_id": "special_worker_planning_engineer_3_a02b5e",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.47,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_04_backend_engineer",
+          "worker_type": "backend_engineer",
+          "worker_id": "special_worker_backend_engineer_4_739a40",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 4,
+          "duration_s": 37.265,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_05_database_engineer",
+          "worker_type": "database_engineer",
+          "worker_id": "special_worker_database_engineer_5_f3da74",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.264,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_06_ml_engineer",
+          "worker_type": "ml_engineer",
+          "worker_id": "special_worker_ml_engineer_6_95d0f6",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.435,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_07_infrastructure_engineer",
+          "worker_type": "infrastructure_engineer",
+          "worker_id": "special_worker_infrastructure_engineer_7_e42621",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.806,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_08_devops_engineer",
+          "worker_type": "devops_engineer",
+          "worker_id": "special_worker_devops_engineer_8_496fd2",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 16.874,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_09_qa_engineer",
+          "worker_type": "qa_engineer",
+          "worker_id": "special_worker_qa_engineer_9_cb88e5",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.538,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_10_performance_engineer",
+          "worker_type": "performance_engineer",
+          "worker_id": "special_worker_performance_engineer_10_b76759",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 19.331,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_11_legacy_systems_research_engineer",
+          "worker_type": "legacy_systems_research_engineer",
+          "worker_id": "special_worker_legacy_systems_research_engineer_11_c2d63b",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 0.001,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_12_legacy_code_archaeologist",
+          "worker_type": "legacy_code_archaeologist",
+          "worker_id": "special_worker_legacy_code_archaeologist_12_3c679c",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 15.682,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_13_legacy_architecture_analyst",
+          "worker_type": "legacy_architecture_analyst",
+          "worker_id": "special_worker_legacy_architecture_analyst_13_5116c7",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 19.381,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_14_legacy_data_engineer",
+          "worker_type": "legacy_data_engineer",
+          "worker_id": "special_worker_legacy_data_engineer_14_8a62b3",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 15.64,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_15_legacy_integration_engineer",
+          "worker_type": "legacy_integration_engineer",
+          "worker_id": "special_worker_legacy_integration_engineer_15_e47691",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.623,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_16_business_rules_analyst",
+          "worker_type": "business_rules_analyst",
+          "worker_id": "special_worker_business_rules_analyst_16_d67149",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 0.0,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_17_dependency_impact_analyst",
+          "worker_type": "dependency_impact_analyst",
+          "worker_id": "special_worker_dependency_impact_analyst_17_ff5c12",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.618,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_18_modernization_architect",
+          "worker_type": "modernization_architect",
+          "worker_id": "special_worker_modernization_architect_18_8b3d15",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.307,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_19_migration_engineer",
+          "worker_type": "migration_engineer",
+          "worker_id": "special_worker_migration_engineer_19_49dcba",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 20.02,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_20_security_engineer",
+          "worker_type": "security_engineer",
+          "worker_id": "special_worker_security_engineer_20_b10ade",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 10.559,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_21_frontend_engineer",
+          "worker_type": "frontend_engineer",
+          "worker_id": "special_worker_frontend_engineer_21_0a48d5",
+          "expected_affected": true,
+          "passed": true,
+          "artifacts_count": 4,
+          "duration_s": 26.807,
+          "error": null,
+          "notices_delivered": 1,
+          "identified_by_impact_graph": true
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_22_documentation_engineer",
+          "worker_type": "documentation_engineer",
+          "worker_id": "special_worker_documentation_engineer_22_7214f6",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 14.697,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        },
+        {
+          "run_id": "run_3_92d086f6",
+          "task_id": "task_23_ui_designer",
+          "worker_type": "ui_designer",
+          "worker_id": "special_worker_ui_designer_23_d3178b",
+          "expected_affected": false,
+          "passed": true,
+          "artifacts_count": 1,
+          "duration_s": 21.091,
+          "error": null,
+          "notices_delivered": 0,
+          "identified_by_impact_graph": false
+        }
+      ]
+    }
+  ]
+}

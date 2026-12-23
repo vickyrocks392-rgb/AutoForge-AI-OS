@@ -36,6 +36,8 @@ class WorkforceDispatcher(WorkerDispatcher):
         loop_config: LoopConfig | None = None,
         event_sink: Any = None,
         context_builder: Any | None = None,
+        dependency_graph: Any | None = None,
+        invalidation_coordinator: Any | None = None,
     ) -> None:
         super().__init__(
             environment=environment,
@@ -49,6 +51,9 @@ class WorkforceDispatcher(WorkerDispatcher):
         )
         self._workforce_workers: dict[str, WorkforceWorker] = {}
         self._workforce_counter = 0
+        self._cancellation_lookup: Any | None = None
+        self._dependency_graph = dependency_graph
+        self._invalidation_coordinator = invalidation_coordinator
 
     @property
     def active_worker_count(self) -> int:
@@ -98,6 +103,7 @@ class WorkforceDispatcher(WorkerDispatcher):
         task_def: TaskDefinition,
         *,
         workflow_id: uuid.UUID | None = None,
+        project_id: uuid.UUID | None = None,
         correlation_id: uuid.UUID | None = None,
         attempt_number: int = 1,
         worker_type: str | None = None,
@@ -143,6 +149,7 @@ class WorkforceDispatcher(WorkerDispatcher):
                 task_def=task_def,
                 workspace_root=self._env.root,
                 workflow_id=workflow_id,
+                project_id=project_id,
                 correlation_id=correlation_id,
                 attempt_number=attempt_number,
                 effective_model_requirements=effective_reqs.to_dict(),
@@ -159,10 +166,43 @@ class WorkforceDispatcher(WorkerDispatcher):
                 task_def=task_def,
                 workspace_root=self._env.root,
                 workflow_id=workflow_id,
+                project_id=project_id,
                 correlation_id=correlation_id,
                 attempt_number=attempt_number,
                 effective_model_requirements=effective_reqs.to_dict(),
             )
 
-        passed, artifacts, eval_res = await worker.execute_task(context)
+        # Automatic dependency discovery during context delivery
+        if self._dependency_graph is not None:
+            try:
+                self._dependency_graph.record_context_dependencies(
+                    task_id=task_def.task_id,
+                    worker_id=worker.worker_id,
+                    workflow_id=workflow_id,
+                    file_contents=getattr(context, "file_contents", None),
+                    selected_context_items=getattr(context, "selected_context_items", None),
+                    upstream_outputs=(task_def.input_data or {}).get("upstream_outputs"),
+                    decisions=(task_def.input_data or {}).get("decisions"),
+                    assumptions=(task_def.input_data or {}).get("assumptions"),
+                    discovery_evidence=(task_def.input_data or {}).get("discovery_evidence"),
+                    configs=(task_def.input_data or {}).get("configs"),
+                )
+            except Exception:
+                pass
+
+        if self._invalidation_coordinator is not None:
+            self._invalidation_coordinator.register_in_flight(
+                task_def.task_id,
+                worker.worker_id,
+                context,
+            )
+        worker._invalidation_coordinator = self._invalidation_coordinator  # type: ignore[attr-defined]
+        try:
+            passed, artifacts, eval_res = await worker.execute_task(
+                context, cancellation_lookup=self._cancellation_lookup
+            )
+        finally:
+            worker._invalidation_coordinator = None  # type: ignore[attr-defined]
+            if self._invalidation_coordinator is not None:
+                self._invalidation_coordinator.unregister_in_flight(task_def.task_id)
         return passed, artifacts, eval_res, worker

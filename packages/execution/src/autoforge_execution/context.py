@@ -34,6 +34,7 @@ class ExecutionContext:
     workflow_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     correlation_id: uuid.UUID | None = None
+    execution_id: str | None = None
     attempt_number: int = 1
 
     # Project metadata / file list
@@ -90,6 +91,18 @@ class ExecutionContext:
             # Fallback to model_requirements in task_def input_data or metadata if present
             reqs = task_def.input_data.get("model_requirements") or task_def.metadata.get("model_requirements") or {}
 
+        raw_exec_id = task_def.metadata.get("execution_id")
+        if project_id is None and task_def.metadata.get("project_id"):
+            try:
+                project_id = uuid.UUID(str(task_def.metadata["project_id"]))
+            except (ValueError, TypeError):
+                project_id = None
+        if correlation_id is None and task_def.metadata.get("correlation_id"):
+            try:
+                correlation_id = uuid.UUID(str(task_def.metadata["correlation_id"]))
+            except (ValueError, TypeError):
+                correlation_id = None
+
         return cls(
             task_id=task_def.task_id,
             task_name=task_def.name,
@@ -100,6 +113,7 @@ class ExecutionContext:
             workflow_id=workflow_id,
             project_id=project_id,
             correlation_id=correlation_id,
+            execution_id=str(raw_exec_id) if raw_exec_id else None,
             attempt_number=attempt_number,
             metadata=dict(task_def.metadata),
             effective_model_requirements=reqs,

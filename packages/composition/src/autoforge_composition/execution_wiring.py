@@ -189,6 +189,8 @@ def build_execution_engine(
         loop_config=config.default_loop_config,
         event_sink=event_sink,
         context_builder=context_builder,
+        dependency_graph=engine.dependency_graph,
+        invalidation_coordinator=engine.invalidation_coordinator,
     )
 
     return engine

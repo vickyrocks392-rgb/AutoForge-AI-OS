@@ -120,6 +120,37 @@ def evaluate_final_review_result(result: Any) -> tuple[bool, str]:
     return True, "Final review explicitly approved the project."
 
 
+def _apply_deterministic_validation_status(
+    validation_result: dict[str, Any],
+    validation_truth: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Project deterministic validation truth onto ``validation_result`` without
+    conflating execution success, validation success, and review approval.
+
+    Only mandatory validations (``required=True``) affect ``valid`` and
+    ``quality_gates_passed``. Any non-``True`` ``passed`` value (``False``,
+    ``None``, or missing) is treated fail-closed as not passed.
+    """
+    updated = dict(validation_result)
+    updated["errors"] = list(validation_result.get("errors") or [])
+    updated["warnings"] = list(validation_result.get("warnings") or [])
+
+    if isinstance(validation_truth, dict) and validation_truth.get("required"):
+        if validation_truth.get("passed") is True:
+            updated["deterministic_validation_passed"] = True
+            updated["quality_gates_vacuous"] = False
+        else:
+            updated["deterministic_validation_passed"] = False
+            updated["quality_gates_passed"] = False
+            updated["quality_gates_vacuous"] = False
+            updated["valid"] = False
+            reason = validation_truth.get("reason") or "mandatory deterministic validation failed or was inconclusive"
+            msg = f"Deterministic validation not passed: {reason}"
+            if msg not in updated["errors"]:
+                updated["errors"].append(msg)
+    return updated
+
+
 def _validation_review_context(validation: dict[str, Any] | None) -> dict[str, Any]:
     """Project deterministic validation truth into the review request.
 
@@ -667,9 +698,17 @@ class DefaultCompletionModule(CompletionModule):
         # nothing, or returned an uninterpretable or non-approving result must
         # block completion instead of being discarded.
         review_gate = await self._run_final_review(project_id)
+        validation_truth = review_gate.get("validation")
+        validation_result = _apply_deterministic_validation_status(
+            validation_result, validation_truth
+        )
 
         if not review_gate["approved"]:
-            return {
+            raw_rr = review_gate.get("review_result")
+            findings: list[Any] = []
+            if isinstance(raw_rr, dict) and isinstance(raw_rr.get("findings"), list):
+                findings = list(raw_rr["findings"])
+            payload: dict[str, Any] = {
                 "success": False,
                 "error": "Final review did not approve the project",
                 "project_id": str(project_id),
@@ -677,23 +716,28 @@ class DefaultCompletionModule(CompletionModule):
                     "approved": False,
                     "reason": review_gate["reason"],
                     "evidence_files": review_gate.get("evidence_files", 0),
+                    "findings": findings,
+                    "findings_count": len(findings),
                 },
                 "validation_result": validation_result,
             }
+            if isinstance(validation_truth, dict):
+                payload["validation"] = validation_truth
+            return payload
 
         # DEF-18LR-D8: DETERMINISTIC VALIDATION IS AUTHORITATIVE.
         #
         # The Review Engine *evaluates* evidence; it does not *produce* it, and
         # it is not allowed to overrule a deterministic result. A mandatory
-        # validation that failed must therefore block completion even when the
-        # review returned an explicit APPROVED -- otherwise "the LLM says it
-        # looks good" would silently override "the tests fail".
+        # validation that failed or was inconclusive (anything other than
+        # strictly True) must therefore block completion even when the review
+        # returned an explicit APPROVED -- otherwise "the LLM says it looks
+        # good" would silently override "the tests fail".
         #
         # The review result is preserved verbatim above so this is auditable:
         # the block names both the review verdict and the validation truth.
-        validation_truth = review_gate.get("validation")
         if isinstance(validation_truth, dict) and validation_truth.get("required"):
-            if not validation_truth.get("passed"):
+            if validation_truth.get("passed") is not True:
                 return {
                     "success": False,
                     "error": "Deterministic validation failed",

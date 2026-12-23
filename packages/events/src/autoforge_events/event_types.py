@@ -504,6 +504,30 @@ class EventType(str, Enum):
     """A workload sandbox environment was safely destroyed and cleaned up."""
 
     # ------------------------------------------------------------------
+    # Dependency, Invalidation & Context Refresh events
+    # ------------------------------------------------------------------
+    DEPENDENCY_RECORDED = "dependency.recorded"
+    """An execution dependency was automatically discovered and recorded."""
+
+    ENTITY_INVALIDATED = "entity.invalidated"
+    """An artifact, assumption, decision, or upstream result was invalidated."""
+
+    ENTITY_REVALIDATED = "entity.revalidated"
+    """A previously invalidated entity was revalidated."""
+
+    CONTEXT_REFRESHED = "context.refreshed"
+    """A worker's stale context was selectively refreshed."""
+
+    WORKER_INTERRUPTED = "worker.interrupted"
+    """An in-flight worker was safely interrupted due to targeted invalidation."""
+
+    WORKER_RESUMED = "worker.resumed"
+    """An interrupted worker resumed from its latest valid checkpoint."""
+
+    DIAGNOSIS_EVALUATED = "diagnosis.evaluated"
+    """A repair diagnosis was checked against captured execution evidence."""
+
+    # ------------------------------------------------------------------
     # System events (for backward compatibility)
     # ------------------------------------------------------------------
     CREATED = "created"
