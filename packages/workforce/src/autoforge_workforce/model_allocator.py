@@ -206,7 +206,7 @@ def register_workforce_models(registry: CapabilityRegistryPort) -> None:
     registry.register_model(
         ModelMetadata(
             model_id="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
-            display_name="KAT-Coder V2.5 18B OptiQ 4-bit",
+            display_name="KAT-Coder V2.5 Dev OptiQ 18B",
             provider_id="local-m1",
             family="qwen3_5_moe",
             version="2.5",
@@ -227,6 +227,61 @@ def register_workforce_models(registry: CapabilityRegistryPort) -> None:
             throughput_tokens_per_second=47.88,
             quality_tier=2,
             reliability=0.94,
+            deployment_modes=frozenset({DeploymentMode.LOCAL}),
+        )
+    )
+
+    # Lightweight Coding Specialist (3B) — subordinate to 18B authority
+    # License: qwen-research (non-commercial / research use only)
+    registry.register_model(
+        ModelMetadata(
+            model_id="mlx-community/Qwen2.5-Coder-3B-Instruct-4bit",
+            display_name="Qwen2.5-Coder 3B Instruct",
+            provider_id="local-m1",
+            family="qwen",
+            version="2.5",
+            status=ModelStatus.ACTIVE,
+            context_window_tokens=32768,
+            max_output_tokens=4096,
+            capabilities=frozenset({
+                CapabilityIds.TEXT_GENERATION,
+                CapabilityIds.CODE_GENERATION,
+                CapabilityIds.STRUCTURED_OUTPUT,
+            }),
+            input_modalities=frozenset({Modality.TEXT}),
+            output_modalities=frozenset({Modality.TEXT}),
+            cost=CostSpec(),
+            latency=LatencyProfile(typical_latency_ms=450),
+            throughput_tokens_per_second=None,
+            quality_tier=1,
+            reliability=0.90,
+            deployment_modes=frozenset({DeploymentMode.LOCAL}),
+        )
+    )
+
+    # Lightweight General Specialist (3B) — subordinate to 18B authority
+    # License: qwen-research (non-commercial / research use only)
+    registry.register_model(
+        ModelMetadata(
+            model_id="mlx-community/Qwen2.5-3B-Instruct-4bit",
+            display_name="Qwen2.5 3B Instruct",
+            provider_id="local-m1",
+            family="qwen",
+            version="2.5",
+            status=ModelStatus.ACTIVE,
+            context_window_tokens=32768,
+            max_output_tokens=4096,
+            capabilities=frozenset({
+                CapabilityIds.TEXT_GENERATION,
+                CapabilityIds.STRUCTURED_OUTPUT,
+            }),
+            input_modalities=frozenset({Modality.TEXT}),
+            output_modalities=frozenset({Modality.TEXT}),
+            cost=CostSpec(),
+            latency=LatencyProfile(typical_latency_ms=450),
+            throughput_tokens_per_second=None,
+            quality_tier=1,
+            reliability=0.90,
             deployment_modes=frozenset({DeploymentMode.LOCAL}),
         )
     )

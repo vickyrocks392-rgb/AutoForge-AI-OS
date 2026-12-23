@@ -197,9 +197,14 @@ class WorkforceDispatcher(WorkerDispatcher):
                 context,
             )
         worker._invalidation_coordinator = self._invalidation_coordinator  # type: ignore[attr-defined]
+        effective_lookup = (
+            self._invalidation_coordinator.build_cancellation_lookup(self._cancellation_lookup)
+            if self._invalidation_coordinator is not None
+            else self._cancellation_lookup
+        )
         try:
             passed, artifacts, eval_res = await worker.execute_task(
-                context, cancellation_lookup=self._cancellation_lookup
+                context, cancellation_lookup=effective_lookup
             )
         finally:
             worker._invalidation_coordinator = None  # type: ignore[attr-defined]

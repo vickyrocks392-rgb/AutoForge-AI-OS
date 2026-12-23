@@ -82,16 +82,23 @@ class WorkforceWorker(EngineeringWorker):
             if cancellation_lookup is not None:
                 try:
                     tok = cancellation_lookup(
-                        getattr(context, "execution_id", None),
+                        getattr(context, "execution_id", None) or getattr(context, "task_id", None),
                         str(context.project_id) if getattr(context, "project_id", None) else None,
                     )
                     if tok is not None and tok.is_cancelled():
+                        from autoforge_execution.invalidation import InFlightCancellationToken
+                        if isinstance(tok, InFlightCancellationToken):
+                            return False
                         tok.acknowledge()
                         self._cancellation_flag = True
                         return True
                 except Exception:
                     pass
             return False
+
+        prev_ai_lookup = getattr(self._ai, "_cancellation_lookup", None)
+        if cancellation_lookup is not None and hasattr(self._ai, "set_cancellation_lookup"):
+            self._ai.set_cancellation_lookup(cancellation_lookup)
 
         # Build specialized loop
         from autoforge_workforce.loops import get_loop_class
@@ -139,6 +146,9 @@ class WorkforceWorker(EngineeringWorker):
             self._state.last_error_message = str(exc)
             self._state.finished_at = datetime.now(timezone.utc)
             raise
+        finally:
+            if cancellation_lookup is not None and hasattr(self._ai, "set_cancellation_lookup"):
+                self._ai.set_cancellation_lookup(prev_ai_lookup)
 
 
 # ── Greenfield Workers ────────────────────────────────────────────────────────

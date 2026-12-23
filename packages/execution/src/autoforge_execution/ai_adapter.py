@@ -13,6 +13,7 @@ import logging
 import os
 from typing import Any, Protocol, runtime_checkable
 
+from autoforge_ai_infrastructure.adapters.base import extract_all_json_payloads
 from autoforge_ai_infrastructure.execution import (
     ExecutionRequest,
     ExecutionResult,
@@ -31,6 +32,135 @@ from autoforge_execution.models import DiagnosisReport
 from autoforge_execution.evidence import assemble_evidence
 
 logger = logging.getLogger(__name__)
+
+
+class JsonEditExtractionError(RuntimeError):
+    """Raised when model output fails deterministic JSON edit extraction or validation."""
+
+    def __init__(self, message: str, *, diagnostics: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.diagnostics: dict[str, Any] = dict(diagnostics or {})
+
+
+def _validate_relative_edit_path(raw_path: Any) -> str:
+    """Validate and normalize a relative file path for an edit entry."""
+    if not isinstance(raw_path, str):
+        raise ValueError(f"edit path must be a string, got {type(raw_path).__name__}")
+    path = raw_path.strip()
+    if not path:
+        raise ValueError("edit path must not be empty")
+    if "\x00" in path:
+        raise ValueError("edit path must not contain null bytes")
+    if path.startswith("/") or path.startswith("\\"):
+        raise ValueError(f"edit path must be relative, got absolute path '{path}'")
+    if len(path) >= 2 and path[1] == ":" and path[0].isalpha():
+        raise ValueError(f"edit path must be relative, got drive path '{path}'")
+    normalized = path.replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    parts = [p for p in normalized.split("/") if p]
+    if not parts or any(p in ("..", ".") for p in parts):
+        raise ValueError(f"edit path contains disallowed traversal segment: '{path}'")
+    return "/".join(parts)
+
+
+def extract_and_validate_file_edits(output: dict[str, Any] | str) -> list[dict[str, str]]:
+    """Deterministically extract and validate file_edits from model execution output.
+
+    Rejects truncated, malformed, or partially invalid edit lists (never applies
+    partial edits). Preserves diagnostic details in JsonEditExtractionError.
+    """
+    if isinstance(output, str):
+        out: dict[str, Any] = {"content": output}
+    elif isinstance(output, dict):
+        out = output
+    else:
+        raise JsonEditExtractionError(
+            f"Unexpected output type for file edits: {type(output).__name__}",
+            diagnostics={"reason": "invalid_output_type", "output_type": type(output).__name__},
+        )
+
+    finish_reason = str(out.get("finish_reason", "") or "")
+    raw_content = out.get("content")
+    content_str = str(raw_content) if raw_content is not None else ""
+    base_diag: dict[str, Any] = {
+        "finish_reason": finish_reason or None,
+        "content_length": len(content_str),
+        "content_preview": content_str[:240] if content_str else "",
+    }
+
+    candidates: list[Any] = []
+    if "file_edits" in out and out["file_edits"] is not None:
+        candidates.append(out["file_edits"])
+    if "files" in out and out["files"] is not None:
+        candidates.append(out["files"])
+    so = out.get("structured_output")
+    if isinstance(so, dict):
+        if "file_edits" in so and so["file_edits"] is not None:
+            candidates.append(so["file_edits"])
+        elif "files" in so and so["files"] is not None:
+            candidates.append(so["files"])
+    elif isinstance(so, list):
+        candidates.append(so)
+
+    if not candidates and content_str:
+        for payload in extract_all_json_payloads(content_str):
+            if isinstance(payload, dict):
+                if "file_edits" in payload:
+                    candidates.append(payload["file_edits"])
+                elif "files" in payload:
+                    candidates.append(payload["files"])
+            elif isinstance(payload, list):
+                candidates.append(payload)
+
+    if not candidates:
+        reason = "truncated_output" if finish_reason == "length" else "no_json_edits_found"
+        raise JsonEditExtractionError(
+            f"Failed to extract JSON file_edits ({reason}, finish_reason={finish_reason!r})",
+            diagnostics={**base_diag, "reason": reason},
+        )
+
+    last_error: str = "no_valid_edits_candidate"
+    for edits in candidates:
+        if not isinstance(edits, list):
+            last_error = f"file_edits must be a list, got {type(edits).__name__}"
+            continue
+        if not edits:
+            last_error = "file_edits list is empty"
+            continue
+
+        validated: list[dict[str, str]] = []
+        seen_paths: set[str] = set()
+        entry_error: str | None = None
+        for idx, entry in enumerate(edits):
+            if not isinstance(entry, dict):
+                entry_error = f"edit[{idx}] must be an object, got {type(entry).__name__}"
+                break
+            if "path" not in entry or "content" not in entry:
+                entry_error = f"edit[{idx}] missing required 'path' or 'content' key"
+                break
+            if not isinstance(entry["content"], str):
+                entry_error = f"edit[{idx}].content must be a string, got {type(entry['content']).__name__}"
+                break
+            try:
+                clean_path = _validate_relative_edit_path(entry["path"])
+            except ValueError as ve:
+                entry_error = f"edit[{idx}] invalid path: {ve}"
+                break
+            if clean_path in seen_paths:
+                entry_error = f"edit[{idx}] duplicate path '{clean_path}'"
+                break
+            seen_paths.add(clean_path)
+            validated.append({"path": clean_path, "content": entry["content"]})
+
+        if entry_error is None:
+            return validated
+        last_error = entry_error
+
+    raise JsonEditExtractionError(
+        f"Invalid file_edits structure: {last_error}",
+        diagnostics={**base_diag, "reason": "invalid_edit_structure", "detail": last_error},
+    )
 
 
 @runtime_checkable
@@ -136,6 +266,7 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
         execution_id = getattr(context, "execution_id", None)
         project_id = getattr(context, "project_id", None)
         correlation_id = getattr(context, "correlation_id", None)
+        task_id = getattr(context, "task_id", None)
         attempt_number = getattr(context, "attempt_number", None)
         if execution_id:
             params["execution_id"] = execution_id
@@ -143,6 +274,8 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
             params["project_id"] = project_id
         if correlation_id:
             params["correlation_id"] = correlation_id
+        if task_id:
+            params["task_id"] = task_id
         if stage:
             params["stage"] = stage
         if attempt_number is not None:
@@ -363,6 +496,22 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
             ExecutorRegistry,
             execute_attempt,
         )
+
+        # Propagate transient cancellation lookup to underlying executor/adapters if set
+        if self._cancellation_lookup is not None:
+            if hasattr(self._executor, "set_cancellation_lookup"):
+                try:
+                    self._executor.set_cancellation_lookup(self._cancellation_lookup)
+                except Exception:
+                    pass
+            elif isinstance(self._executor, ExecutorRegistry):
+                for _pid in self._executor.list_providers():
+                    _prov = self._executor.get(_pid)
+                    if _prov is not None and hasattr(_prov, "set_cancellation_lookup"):
+                        try:
+                            _prov.set_cancellation_lookup(self._cancellation_lookup)
+                        except Exception:
+                            pass
 
         # Handle CapacityAwareRouter allocation if available
         cap_mgr = getattr(self._capacity_router, "capacity_manager", None) if self._capacity_router else None
@@ -588,21 +737,20 @@ class AIInfrastructureAdapter(AIEngineeringProvider):
                     context, used_canonical=canonical
                 )
                 out = res.output
-                
-                # Check for file_edits in top-level output or structured_output
-                edits = out.get("file_edits")
-                if edits is None and isinstance(out.get("structured_output"), dict):
-                    so = out["structured_output"]
-                    edits = so.get("file_edits") if "file_edits" in so else so.get("files")
-                elif edits is None and isinstance(out.get("structured_output"), list):
-                    edits = out["structured_output"]
-
-                if isinstance(edits, list):
-                    return [
-                        {"path": str(e.get("path", "")), "content": str(e.get("content", ""))}
-                        for e in edits
-                        if isinstance(e, dict) and "path" in e and "content" in e
-                    ]
+                return extract_and_validate_file_edits(out)
+            except JsonEditExtractionError as e:
+                logger.warning(
+                    "Model implementation JSON edit extraction failed for task '%s': %s | diagnostics=%s",
+                    context.task_name,
+                    e,
+                    e.diagnostics,
+                )
+                if not self._should_allow_fallback(context):
+                    raise JsonEditExtractionError(
+                        f"AI implementation generation failed for task '{context.task_name}': {e}. "
+                        "Deterministic fallback is disabled for this AI-required worker.",
+                        diagnostics=e.diagnostics,
+                    ) from e
             except Exception as e:
                 logger.warning(f"Model implementation generation failed: {e}")
                 if not self._should_allow_fallback(context):

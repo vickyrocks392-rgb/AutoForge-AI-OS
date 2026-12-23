@@ -47,6 +47,84 @@ class TargetedInvalidationNotice:
     received_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+class InFlightCancellationToken:
+    """Thread-safe, idempotent cancellation token bound to an InFlightWorkHandle.
+
+    Supports registering synchronous abort callbacks (e.g. closing an in-flight
+    HTTP socket) so worker invalidation can immediately abort active requests.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._cancelled = False
+        self._acknowledged = False
+        self._reason = ""
+        self._abort_callbacks: list[Callable[[], None]] = []
+
+    def is_cancelled(self) -> bool:
+        with self._lock:
+            return self._cancelled
+
+    @property
+    def reason(self) -> str:
+        with self._lock:
+            return self._reason
+
+    def cancel(self, reason: str = "") -> bool:
+        """Idempotently mark cancelled and invoke registered abort callbacks."""
+        with self._lock:
+            first_transition = not self._cancelled
+            self._cancelled = True
+            if reason and not self._reason:
+                self._reason = reason
+            callbacks = list(self._abort_callbacks) if first_transition else []
+        for cb in callbacks:
+            try:
+                cb()
+            except Exception:
+                pass
+        return first_transition
+
+    def acknowledge(self) -> None:
+        with self._lock:
+            self._acknowledged = True
+
+    def reset(self) -> None:
+        """Reset token for a new replanning iteration after invalidation reconciliation."""
+        with self._lock:
+            self._cancelled = False
+            self._acknowledged = False
+            self._reason = ""
+            self._abort_callbacks.clear()
+
+    def clear_callbacks(self) -> None:
+        with self._lock:
+            self._abort_callbacks.clear()
+
+    def register_abort_callback(self, cb: Callable[[], None]) -> Callable[[], None]:
+        """Register an abort callback; invokes immediately if already cancelled."""
+        already_cancelled = False
+        with self._lock:
+            if self._cancelled:
+                already_cancelled = True
+            else:
+                self._abort_callbacks.append(cb)
+        if already_cancelled:
+            try:
+                cb()
+            except Exception:
+                pass
+
+        def _unregister() -> None:
+            with self._lock:
+                try:
+                    self._abort_callbacks.remove(cb)
+                except ValueError:
+                    pass
+
+        return _unregister
+
+
 @dataclass
 class InFlightWorkHandle:
     """Tracks an actively running worker/task for safe stale-context handling."""
@@ -61,6 +139,7 @@ class InFlightWorkHandle:
     stale_entities: set[str] = field(default_factory=set)
     preserved_artifacts: list[str] = field(default_factory=list)
     interrupted: bool = False
+    cancellation_token: InFlightCancellationToken = field(default_factory=InFlightCancellationToken)
 
 
 @dataclass
@@ -548,7 +627,54 @@ class InvalidationCoordinator:
 
     def unregister_in_flight(self, task_id: str) -> None:
         with self._lock:
-            self._in_flight.pop(task_id, None)
+            handle = self._in_flight.pop(task_id, None)
+        if handle is not None:
+            handle.cancellation_token.clear_callbacks()
+
+    def get_cancellation_token(
+        self,
+        execution_id: str | None = None,
+        project_id: str | None = None,
+        *,
+        task_id: str | None = None,
+    ) -> InFlightCancellationToken | None:
+        """Look up the active InFlightCancellationToken by task_id or execution_id."""
+        with self._lock:
+            if task_id and task_id in self._in_flight:
+                return self._in_flight[task_id].cancellation_token
+            if execution_id:
+                for handle in self._in_flight.values():
+                    ctx = handle.context
+                    if ctx is not None and str(getattr(ctx, "execution_id", "") or "") == str(execution_id):
+                        return handle.cancellation_token
+                    if handle.task_id == str(execution_id):
+                        return handle.cancellation_token
+        return None
+
+    def build_cancellation_lookup(
+        self,
+        base_lookup: Callable[[str | None, str | None], Any] | None = None,
+    ) -> Callable[[str | None, str | None], Any]:
+        """Return a lookup callable combining base_lookup with in-flight invalidation tokens."""
+        def _lookup(execution_id: str | None, project_id: str | None) -> Any:
+            if base_lookup is not None:
+                try:
+                    tok = base_lookup(execution_id, project_id)
+                    if tok is not None and getattr(tok, "is_cancelled", lambda: False)():
+                        return tok
+                except Exception:
+                    pass
+            in_flight_tok = self.get_cancellation_token(execution_id, project_id)
+            if in_flight_tok is not None:
+                return in_flight_tok
+            if base_lookup is not None:
+                try:
+                    return base_lookup(execution_id, project_id)
+                except Exception:
+                    return None
+            return None
+
+        return _lookup
 
     def subscribe_task(
         self,
@@ -844,6 +970,10 @@ class InvalidationCoordinator:
             if handle is not None:
                 handle.notices.append(notice)
                 handle.stale_entities.add(event.invalidated_entity_id)
+                handle.interrupted = True
+                handle.cancellation_token.cancel(
+                    reason=f"invalidated:{event.invalidated_entity_id}"
+                )
 
                 # Mark stale metadata on context without wiping unrelated valid work
                 ctx = handle.context

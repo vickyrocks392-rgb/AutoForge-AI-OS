@@ -29,56 +29,194 @@ logger = logging.getLogger(__name__)
 UNAVAILABLE = "UNAVAILABLE"
 
 
+def _escape_control_chars_in_strings(text: str) -> str:
+    """Escape raw unescaped control chars (\\n, \\r, \\t) inside JSON string literals."""
+    out: list[str] = []
+    in_string = False
+    escaped = False
+    for ch in text:
+        if escaped:
+            out.append(ch)
+            escaped = False
+            continue
+        if ch == "\\" and in_string:
+            out.append(ch)
+            escaped = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            out.append(ch)
+            continue
+        if in_string:
+            if ch == "\n":
+                out.append("\\n")
+                continue
+            if ch == "\r":
+                out.append("\\r")
+                continue
+            if ch == "\t":
+                out.append("\\t")
+                continue
+        out.append(ch)
+    return "".join(out)
+
+
+def _strip_trailing_commas(text: str) -> str:
+    """Remove trailing commas before '}' or ']' outside JSON string literals."""
+    out: list[str] = []
+    in_string = False
+    escaped = False
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if escaped:
+            out.append(ch)
+            escaped = False
+            i += 1
+            continue
+        if ch == "\\" and in_string:
+            out.append(ch)
+            escaped = True
+            i += 1
+            continue
+        if ch == '"':
+            in_string = not in_string
+            out.append(ch)
+            i += 1
+            continue
+        if not in_string and ch == ",":
+            j = i + 1
+            while j < n and text[j] in " \t\r\n":
+                j += 1
+            if j < n and text[j] in "}]":
+                i += 1
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _scan_json_candidates(text: str) -> list[Union[dict, list]]:
+    """Deterministically scan for valid JSON objects/arrays using JSONDecoder.raw_decode."""
+    decoder = json.JSONDecoder()
+    results: list[Union[dict, list]] = []
+    idx = 0
+    n = len(text)
+    while idx < n:
+        brace = text.find("{", idx)
+        bracket = text.find("[", idx)
+        if brace == -1 and bracket == -1:
+            break
+        if brace == -1:
+            start = bracket
+        elif bracket == -1:
+            start = brace
+        else:
+            start = min(brace, bracket)
+        try:
+            parsed, end_idx = decoder.raw_decode(text, start)
+            if isinstance(parsed, (dict, list)):
+                results.append(parsed)
+                idx = end_idx
+                continue
+        except json.JSONDecodeError:
+            pass
+        idx = start + 1
+    return results
+
+
+def _extract_fence_blocks(text: str) -> list[str]:
+    """Extract markdown fenced code blocks, preferring line-anchored closing fences."""
+    blocks: list[str] = []
+    # Line-anchored fences avoid prematurely closing on backticks inside JSON strings
+    line_fence = re.compile(
+        r"(?m)^[ \t]*```(?:json)?[ \t]*\r?\n([\s\S]*?)^[ \t]*```[ \t]*$"
+    )
+    for m in line_fence.finditer(text):
+        candidate = m.group(1).strip()
+        if candidate:
+            blocks.append(candidate)
+    if not blocks:
+        inline_fence = re.compile(r"```(?:json)?\s*([\s\S]*?)\s*```", re.IGNORECASE)
+        for m in inline_fence.finditer(text):
+            candidate = m.group(1).strip()
+            if candidate:
+                blocks.append(candidate)
+    return blocks
+
+
+def extract_all_json_payloads(text: str) -> list[Union[dict, list]]:
+    """
+    Deterministically extract all valid JSON objects/arrays from LLM-generated text.
+    Handles direct JSON, markdown code fences, leading/trailing prose (even containing
+    braces), multiple JSON objects, and bounded safe recovery (unescaped control chars
+    inside strings and trailing commas). Never fabricates missing/truncated structures.
+    """
+    if not text or not isinstance(text, str):
+        return []
+
+    cleaned = text.strip()
+    if not cleaned:
+        return []
+
+    # 1. Direct parse of full cleaned string
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, (dict, list)):
+            return [parsed]
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Fenced code blocks (exact or scanned)
+    for block in _extract_fence_blocks(cleaned):
+        try:
+            parsed = json.loads(block)
+            if isinstance(parsed, (dict, list)):
+                return [parsed]
+        except json.JSONDecodeError:
+            scanned = _scan_json_candidates(block)
+            if scanned:
+                return scanned
+            repaired_block = _strip_trailing_commas(_escape_control_chars_in_strings(block))
+            scanned_repaired = _scan_json_candidates(repaired_block)
+            if scanned_repaired:
+                return scanned_repaired
+
+    # 3. Raw decode scan across the full text (handles multiple JSON objects and prose with braces)
+    scanned = _scan_json_candidates(cleaned)
+    if scanned:
+        return scanned
+
+    # 4. Bounded safe recovery: escape raw control chars in strings + strip trailing commas
+    repaired = _strip_trailing_commas(_escape_control_chars_in_strings(cleaned))
+    if repaired != cleaned:
+        try:
+            parsed = json.loads(repaired)
+            if isinstance(parsed, (dict, list)):
+                return [parsed]
+        except json.JSONDecodeError:
+            pass
+        scanned_repaired = _scan_json_candidates(repaired)
+        if scanned_repaired:
+            return scanned_repaired
+
+    return []
+
+
 def extract_json_payload(text: str) -> Optional[Union[dict, list]]:
     """
     Robustly extract and parse JSON payload from LLM generated text.
     Handles Markdown code fences (```json ... ```), raw JSON objects/arrays,
-    and leading/trailing commentary.
+    leading/trailing commentary, multiple JSON objects, and bounded syntax recovery.
     """
-    if not text or not isinstance(text, str):
+    payloads = extract_all_json_payloads(text)
+    if not payloads:
         return None
-
-    cleaned = text.strip()
-
-    # 1. Check for fenced code block: ```json ... ``` or ``` ... ```
-    fence_pattern = re.compile(r"```(?:json)?\s*([\s\S]*?)\s*```", re.IGNORECASE)
-    matches = fence_pattern.findall(cleaned)
-    if matches:
-        for match in matches:
-            candidate = match.strip()
-            try:
-                return json.loads(candidate)
-            except Exception:
-                continue
-
-    # 2. Try parsing full cleaned string
-    try:
-        return json.loads(cleaned)
-    except Exception:
-        pass
-
-    # 3. Locate first '{' or '[' and last '}' or ']'
-    first_brace = cleaned.find("{")
-    first_bracket = cleaned.find("[")
-
-    start_idx = -1
-    end_idx = -1
-
-    if first_brace != -1 and (first_bracket == -1 or first_brace < first_bracket):
-        start_idx = first_brace
-        end_idx = cleaned.rfind("}")
-    elif first_bracket != -1:
-        start_idx = first_bracket
-        end_idx = cleaned.rfind("]")
-
-    if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
-        candidate = cleaned[start_idx : end_idx + 1]
-        try:
-            return json.loads(candidate)
-        except Exception:
-            pass
-
-    return None
+    for p in payloads:
+        if isinstance(p, dict) and ("file_edits" in p or "files" in p):
+            return p
+    return payloads[0]
 
 
 class BaseProviderAdapter(abc.ABC, ModelExecutor):

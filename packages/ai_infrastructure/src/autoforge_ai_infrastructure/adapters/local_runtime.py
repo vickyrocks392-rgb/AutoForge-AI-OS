@@ -41,6 +41,10 @@ logger = logging.getLogger(__name__)
 DEFAULT_LOCAL_RUNTIME_BASE_URL = "http://127.0.0.1:19801/v1"
 #: Default approved local Authority model repository.
 DEFAULT_AUTHORITY_MODEL = "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"
+#: Lightweight Coding Specialist (3B, qwen-research license)
+LIGHTWEIGHT_CODING_MODEL = "mlx-community/Qwen2.5-Coder-3B-Instruct-4bit"
+#: Lightweight General Specialist (3B, qwen-research license)
+LIGHTWEIGHT_GENERAL_MODEL = "mlx-community/Qwen2.5-3B-Instruct-4bit"
 
 
 def _env(name: str, default: str) -> str:
@@ -89,6 +93,11 @@ class LocalRuntimeProviderAdapter(OpenAICompatibleProviderAdapter):
             "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
             "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
         )
+        # Register the two distinct 3B lightweight specialist models
+        tags.setdefault(LIGHTWEIGHT_CODING_MODEL, LIGHTWEIGHT_CODING_MODEL)
+        tags.setdefault("qwen2.5-coder-3b-instruct-4bit", LIGHTWEIGHT_CODING_MODEL)
+        tags.setdefault(LIGHTWEIGHT_GENERAL_MODEL, LIGHTWEIGHT_GENERAL_MODEL)
+        tags.setdefault("qwen2.5-3b-instruct-4bit", LIGHTWEIGHT_GENERAL_MODEL)
         super().__init__(
             provider_id=provider_id,
             base_url=resolved,

@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import http.client
 import inspect
 import json
 import logging
+import socket
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
@@ -185,6 +188,199 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
                 details={"provider_id": self.provider_id, "timeout": timeout},
             ) from e
 
+    def _cancellable_streaming_request(
+        self,
+        endpoint: str,
+        payload: dict[str, Any],
+        timeout: float,
+        cancel_tok: Any,
+    ) -> dict[str, Any]:
+        """Execute a streaming /chat/completions request that closes the TCP socket on cancel.
+
+        Closing the socket causes mlx_lm.server to hit BrokenPipeError on its next
+        SSE write, which triggers ctx.stop() -> ctx._should_stop = True and stops
+        server-side token generation. All partial chunks are discarded on cancel.
+        """
+        url = f"{self._base_url}{endpoint}"
+        parsed = urllib.parse.urlparse(url)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        path = parsed.path or "/"
+        if parsed.query:
+            path = f"{path}?{parsed.query}"
+
+        stream_payload = dict(payload)
+        stream_payload["stream"] = True
+        stream_payload.setdefault("stream_options", {"include_usage": True})
+        body_bytes = json.dumps(stream_payload).encode("utf-8")
+
+        headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
+        key = self._get_api_key()
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
+
+        conn_cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+        conn = conn_cls(host, port, timeout=timeout)
+        active_resp: list[Any] = []
+
+        def _abort_socket() -> None:
+            for r in active_resp:
+                raw_sock = getattr(getattr(getattr(r, "fp", None), "raw", None), "_sock", None)
+                if raw_sock is not None:
+                    try:
+                        raw_sock.shutdown(socket.SHUT_RDWR)
+                    except Exception:
+                        pass
+                    try:
+                        raw_sock.close()
+                    except Exception:
+                        pass
+            sock = getattr(conn, "sock", None)
+            if sock is not None:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except Exception:
+                    pass
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
+        unregister = None
+        if hasattr(cancel_tok, "register_abort_callback"):
+            unregister = cancel_tok.register_abort_callback(_abort_socket)
+
+        content_parts: list[str] = []
+        reasoning_parts: list[str] = []
+        tool_calls_acc: dict[int, dict[str, Any]] = {}
+        finish_reason = ""
+        model_name: str | None = None
+        usage: dict[str, Any] = {}
+        timings: dict[str, Any] = {}
+
+        try:
+            if getattr(cancel_tok, "is_cancelled", lambda: False)():
+                raise ExecutionFailedError(
+                    "Execution cancelled before MLX inference request",
+                    details={"provider_id": self.provider_id, "cancelled": True, "partial_discarded": True},
+                )
+
+            conn.request("POST", path, body=body_bytes, headers=headers)
+            resp = conn.getresponse()
+            active_resp.append(resp)
+            if resp.status >= 400:
+                err_body = resp.read().decode("utf-8", errors="replace")
+                if resp.status in (401, 403):
+                    raise ExecutionFailedError(
+                        f"Authentication error ({resp.status}) against {self.provider_id}",
+                        details={"provider_id": self.provider_id, "status_code": resp.status},
+                    )
+                if resp.status == 404:
+                    raise ModelUnavailableError(
+                        f"Model not found at {url}: {err_body}",
+                        details={"provider_id": self.provider_id, "status_code": resp.status},
+                    )
+                raise ExecutionFailedError(
+                    f"Provider {self.provider_id} returned HTTP {resp.status}: {err_body}",
+                    details={"provider_id": self.provider_id, "status_code": resp.status},
+                )
+
+            while True:
+                if getattr(cancel_tok, "is_cancelled", lambda: False)():
+                    _abort_socket()
+                    raise ExecutionFailedError(
+                        "Execution cancelled while MLX inference request was in-flight",
+                        details={"provider_id": self.provider_id, "cancelled": True, "partial_discarded": True},
+                    )
+                raw_line = resp.readline()
+                if not raw_line:
+                    break
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line or not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data_str)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(chunk, dict):
+                    continue
+                if chunk.get("model"):
+                    model_name = str(chunk["model"])
+                if isinstance(chunk.get("usage"), dict):
+                    usage = chunk["usage"]
+                if isinstance(chunk.get("timings"), dict):
+                    timings = chunk["timings"]
+                choices = chunk.get("choices") or []
+                if choices and isinstance(choices[0], dict):
+                    c0 = choices[0]
+                    if c0.get("finish_reason"):
+                        finish_reason = str(c0["finish_reason"])
+                    delta = c0.get("delta") or {}
+                    if isinstance(delta, dict):
+                        if delta.get("content") is not None:
+                            content_parts.append(str(delta["content"]))
+                        if delta.get("reasoning") is not None:
+                            reasoning_parts.append(str(delta["reasoning"]))
+                        for tc in delta.get("tool_calls") or []:
+                            if isinstance(tc, dict):
+                                idx = int(tc.get("index", 0))
+                                entry = tool_calls_acc.setdefault(idx, {"id": tc.get("id", ""), "type": "function", "function": {"name": "", "arguments": ""}})
+                                fn = tc.get("function") or {}
+                                if fn.get("name"):
+                                    entry["function"]["name"] += str(fn["name"])
+                                if fn.get("arguments"):
+                                    entry["function"]["arguments"] += str(fn["arguments"])
+
+            if getattr(cancel_tok, "is_cancelled", lambda: False)():
+                raise ExecutionFailedError(
+                    "Execution cancelled while MLX inference request was in-flight",
+                    details={"provider_id": self.provider_id, "cancelled": True, "partial_discarded": True},
+                )
+
+            message: dict[str, Any] = {"role": "assistant", "content": "".join(content_parts)}
+            if tool_calls_acc:
+                message["tool_calls"] = [tool_calls_acc[k] for k in sorted(tool_calls_acc)]
+            result: dict[str, Any] = {
+                "model": model_name or stream_payload.get("model"),
+                "choices": [{"index": 0, "message": message, "finish_reason": finish_reason}],
+                "usage": usage,
+            }
+            if timings:
+                result["timings"] = timings
+            if reasoning_parts:
+                result["reasoning"] = "".join(reasoning_parts)
+            return result
+        except ExecutionFailedError:
+            raise
+        except (OSError, http.client.HTTPException, AttributeError, ValueError) as e:
+            if getattr(cancel_tok, "is_cancelled", lambda: False)():
+                raise ExecutionFailedError(
+                    "Execution cancelled while MLX inference request was in-flight",
+                    details={"provider_id": self.provider_id, "cancelled": True, "partial_discarded": True},
+                ) from e
+            if isinstance(e, TimeoutError) or isinstance(e, socket.timeout):
+                raise ExecutionTimeoutError(
+                    f"Request to {self.provider_id} timed out after {timeout}s",
+                    details={"provider_id": self.provider_id, "timeout": timeout},
+                ) from e
+            raise ProviderUnavailableError(
+                f"Provider endpoint {self._base_url} unreachable: {e}",
+                details={"provider_id": self.provider_id, "error": str(e)},
+            ) from e
+        finally:
+            if unregister is not None:
+                try:
+                    unregister()
+                except Exception:
+                    pass
+            try:
+                conn.close()
+            except Exception:
+                pass
+
     async def check_health(self, timeout: float = 5.0) -> bool:
         """Provider-neutral liveness probe.
 
@@ -270,6 +466,7 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
 
         invocation_id = f"mlx-{uuid.uuid4().hex[:12]}"
         exec_id = params.get("execution_id") or (request.payload or {}).get("execution_id")
+        task_id = params.get("task_id") or (request.payload or {}).get("task_id")
         proj_id = params.get("project_id") or (request.payload or {}).get("project_id")
         corr_id = params.get("correlation_id") or (request.payload or {}).get("correlation_id")
         stage = params.get("stage") or (request.payload or {}).get("stage")
@@ -277,7 +474,7 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         if self._cancellation_lookup is not None:
             try:
                 cancel_tok = self._cancellation_lookup(
-                    str(exec_id) if exec_id else None,
+                    str(exec_id or task_id) if (exec_id or task_id) else None,
                     str(proj_id) if proj_id else None,
                 )
             except Exception:
@@ -310,10 +507,66 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
 
         start_time = time.perf_counter()
         try:
-            raw_response = await asyncio.wait_for(
-                asyncio.to_thread(self._sync_request, "/chat/completions", payload, timeout),
-                timeout=timeout,
-            )
+            if cancel_tok is not None and self._http_client is None:
+                raw_response = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        self._cancellable_streaming_request,
+                        "/chat/completions",
+                        payload,
+                        timeout,
+                        cancel_tok,
+                    ),
+                    timeout=timeout,
+                )
+            elif cancel_tok is not None and self._http_client is not None:
+                req_task = asyncio.create_task(
+                    asyncio.to_thread(self._sync_request, "/chat/completions", payload, timeout)
+                )
+                loop = asyncio.get_running_loop()
+                cancel_event = asyncio.Event()
+                unregister = None
+                if hasattr(cancel_tok, "register_abort_callback"):
+                    unregister = cancel_tok.register_abort_callback(
+                        lambda: loop.call_soon_threadsafe(cancel_event.set)
+                    )
+
+                async def _watch_cancel() -> None:
+                    while not cancel_event.is_set():
+                        if getattr(cancel_tok, "is_cancelled", lambda: False)():
+                            cancel_event.set()
+                            break
+                        await asyncio.sleep(0.01)
+
+                watch_task = asyncio.create_task(_watch_cancel())
+                try:
+                    done, _ = await asyncio.wait(
+                        {req_task, watch_task},
+                        timeout=timeout,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if not done:
+                        req_task.cancel()
+                        watch_task.cancel()
+                        raise asyncio.TimeoutError()
+                    if watch_task in done or getattr(cancel_tok, "is_cancelled", lambda: False)():
+                        req_task.cancel()
+                        raise ExecutionFailedError(
+                            "Execution cancelled while MLX inference request was in-flight",
+                            details={"provider_id": self.provider_id, "cancelled": True, "partial_discarded": True},
+                        )
+                    watch_task.cancel()
+                    raw_response = req_task.result()
+                finally:
+                    if unregister is not None:
+                        try:
+                            unregister()
+                        except Exception:
+                            pass
+            else:
+                raw_response = await asyncio.wait_for(
+                    asyncio.to_thread(self._sync_request, "/chat/completions", payload, timeout),
+                    timeout=timeout,
+                )
         except asyncio.TimeoutError as e:
             duration_ms = (time.perf_counter() - start_time) * 1000.0
             self._emit_telemetry({

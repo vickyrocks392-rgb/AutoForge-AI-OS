@@ -256,8 +256,40 @@ class EngineeringLoop:
             )
 
             if current_iteration == 1:
-                plan = await self._ai.generate_plan(context)
-                file_edits = await self._ai.generate_implementation(context, plan)
+                try:
+                    plan = await self._ai.generate_plan(context)
+                    file_edits = await self._ai.generate_implementation(context, plan)
+                except Exception as exc:
+                    details = getattr(exc, "details", None) or {}
+                    if isinstance(details, dict) and details.get("cancelled"):
+                        had_inv_c, can_cont_c, inv_reason_c = self._check_and_reconcile_invalidation(context)
+                        if had_inv_c:
+                            if not can_cont_c:
+                                from autoforge_execution.models import EvaluationStatus
+                                last_eval = EvaluationResult(
+                                    status=EvaluationStatus.FAILED,
+                                    failures=[inv_reason_c],
+                                )
+                                context.last_evaluation = last_eval
+                                self._status = LoopStatus.FAILED
+                                return False, produced_artifacts, last_eval
+                            invalidation_replan_count += 1
+                            if invalidation_replan_count > max_invalidation_replans:
+                                from autoforge_execution.models import EvaluationStatus
+                                last_eval = EvaluationResult(
+                                    status=EvaluationStatus.FAILED,
+                                    failures=["Exceeded maximum invalidation re-plan attempts."],
+                                )
+                                context.last_evaluation = last_eval
+                                self._status = LoopStatus.FAILED
+                                return False, produced_artifacts, last_eval
+                            if self._invalidation_coordinator is not None:
+                                handle = self._invalidation_coordinator.get_in_flight_handle(context.task_id)
+                                if handle is not None:
+                                    handle.cancellation_token.reset()
+                            current_iteration -= 1
+                            continue
+                    raise
                 # Safe checkpoint 2: after LLM response, BEFORE writing/committing artifacts
                 had_inv2, can_cont2, inv_reason2 = self._check_and_reconcile_invalidation(context)
                 if had_inv2:
