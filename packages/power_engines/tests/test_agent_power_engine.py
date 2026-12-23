@@ -607,7 +607,7 @@ class TestAgentPowerEngine(unittest.TestCase):
     def test_29_real_mlx_model_execution_with_tools(self):
         """
         Executes against the real local MLX runtime using
-        mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2.
+        mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B.
         Validates real model prompt, real tool invocation, real tool execution, and final answer.
         """
         # Check if MLX is accessible
@@ -629,7 +629,7 @@ class TestAgentPowerEngine(unittest.TestCase):
             allowed_tools=["calculator", "current_time"],
             model_config_spec=AgentModelConfig(
                 provider="generic_http",
-                model_name="mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+                model_name="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
                 base_url="http://127.0.0.1:19801/v1",
                 temperature=0.0,
             ),
@@ -679,7 +679,7 @@ class TestAgentPowerEngine(unittest.TestCase):
             allowed_tools=["calculator", "document_lookup", "file_read", "current_time"],
             model_config_spec=AgentModelConfig(
                 provider="generic_http",
-                model_name="mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+                model_name="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
                 base_url="http://127.0.0.1:19801/v1",
                 temperature=0.0,
             ),

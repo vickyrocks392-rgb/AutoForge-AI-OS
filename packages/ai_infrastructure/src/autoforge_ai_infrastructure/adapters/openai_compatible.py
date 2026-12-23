@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import logging
 import time
@@ -18,6 +19,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Union
 
+from autoforge_events.cancellation import CancellationLookup
 from autoforge_ai_infrastructure.adapters.base import (
     UNAVAILABLE,
     BaseProviderAdapter,
@@ -52,6 +54,7 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         model_tag_map: Optional[Dict[str, str]] = None,
         http_client: Optional[Callable[..., Any]] = None,
         telemetry_sink: Optional[Callable[[Dict[str, Any]], None]] = None,
+        cancellation_lookup: Optional[CancellationLookup] = None,
     ) -> None:
         super().__init__(
             provider_id=provider_id,
@@ -65,6 +68,11 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         self._secret_name = secret_name
         self._http_client = http_client
         self._telemetry_sink = telemetry_sink
+        self._cancellation_lookup = cancellation_lookup
+
+    def set_cancellation_lookup(self, lookup: Optional[CancellationLookup]) -> None:
+        """Attach a transient cooperative cancellation lookup callback."""
+        self._cancellation_lookup = lookup
 
     def set_telemetry_sink(self, sink: Optional[Callable[[Dict[str, Any]], None]]) -> None:
         """Attach a telemetry sink for real inference call observations."""
@@ -105,22 +113,47 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
     def _sync_request(
         self,
         endpoint: str,
-        payload: dict[str, Any],
+        payload: Optional[dict[str, Any]] = None,
         timeout: float = 60.0,
+        *,
+        method: str = "POST",
     ) -> dict[str, Any]:
         """Synchronous HTTP request to OpenAI-compatible endpoint."""
+        http_method = method.upper()
         if self._http_client is not None:
-            return self._http_client(endpoint, payload, timeout)
+            try:
+                params = inspect.signature(self._http_client).parameters
+                accepts_method = "method" in params or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+                )
+            except (TypeError, ValueError):
+                accepts_method = False
+            if accepts_method:
+                return self._http_client(
+                    endpoint,
+                    payload if payload is not None else {},
+                    timeout,
+                    method=http_method,
+                )
+            return self._http_client(
+                endpoint,
+                payload if payload is not None else {},
+                timeout,
+            )
 
         url = f"{self._base_url}{endpoint}"
-        data = json.dumps(payload).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
+        if http_method == "GET":
+            data: Optional[bytes] = None
+            headers: dict[str, str] = {}
+        else:
+            data = json.dumps(payload if payload is not None else {}).encode("utf-8")
+            headers = {"Content-Type": "application/json"}
 
         key = self._get_api_key()
         if key:
             headers["Authorization"] = f"Bearer {key}"
 
-        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        req = urllib.request.Request(url, data=data, headers=headers, method=http_method)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as response:
                 body = response.read().decode("utf-8")
@@ -152,7 +185,7 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
                 details={"provider_id": self.provider_id, "timeout": timeout},
             ) from e
 
-    async def check_health(self) -> bool:
+    async def check_health(self, timeout: float = 5.0) -> bool:
         """Provider-neutral liveness probe.
 
         Asks the endpoint for its model list rather than calling a
@@ -161,23 +194,30 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         Returns False instead of raising: this is a probe, not an execution.
         """
         try:
-            models = await self.list_installed_models()
+            models = await self.list_installed_models(timeout=timeout)
         except Exception:
             return False
         return bool(models)
 
-    async def list_installed_models(self) -> list[str]:
+    async def list_installed_models(self, timeout: float = 10.0) -> list[str]:
         """Model identifiers this endpoint advertises.
 
-        Provider-neutral: reads the standard ``/models`` listing. Returns an
-        empty list when the endpoint is unreachable rather than raising, so
-        callers can use it as a soft capability probe.
+        Provider-neutral: reads the standard ``/models`` listing via ``GET``.
+        Returns an empty list when the endpoint is unreachable or returns a
+        malformed payload rather than raising, so callers can use it as a soft
+        capability probe.
         """
         try:
-            body = self._sync_request("/models", {}, timeout=10.0)
+            body = await asyncio.to_thread(
+                self._sync_request, "/models", None, timeout, method="GET"
+            )
         except Exception:
             return []
+        if not isinstance(body, dict):
+            return []
         data = body.get("data") or body.get("models") or []
+        if not isinstance(data, list):
+            return []
         names: list[str] = []
         for entry in data:
             if isinstance(entry, dict):
@@ -211,6 +251,13 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         if "top_p" in params:
             payload["top_p"] = float(params["top_p"])
 
+        tools = request.payload.get("tools") or params.get("tools")
+        if tools:
+            payload["tools"] = tools
+            tool_choice = request.payload.get("tool_choice") or params.get("tool_choice")
+            if tool_choice is not None:
+                payload["tool_choice"] = tool_choice
+
         # Structured output format
         structured_requested = (
             params.get("structured_output")
@@ -226,7 +273,17 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
         proj_id = params.get("project_id") or (request.payload or {}).get("project_id")
         corr_id = params.get("correlation_id") or (request.payload or {}).get("correlation_id")
         stage = params.get("stage") or (request.payload or {}).get("stage")
-        cancel_tok = params.get("cancellation_token") or (request.payload or {}).get("cancellation_token")
+        cancel_tok = None
+        if self._cancellation_lookup is not None:
+            try:
+                cancel_tok = self._cancellation_lookup(
+                    str(exec_id) if exec_id else None,
+                    str(proj_id) if proj_id else None,
+                )
+            except Exception:
+                cancel_tok = None
+        if cancel_tok is None:
+            cancel_tok = params.get("cancellation_token") or (request.payload or {}).get("cancellation_token")
 
         if cancel_tok is not None and getattr(cancel_tok, "is_cancelled", lambda: False)():
             if hasattr(cancel_tok, "acknowledge"):
@@ -337,13 +394,19 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
                 details={"provider_id": self.provider_id, "cancelled": True},
             )
 
-        # Extract content
+        # Extract content and optional native tool_calls
         choices = raw_response.get("choices", [])
         content = ""
         finish_reason = ""
+        tool_calls: list[dict[str, Any]] = []
         if choices and isinstance(choices[0], dict):
             first_choice = choices[0]
-            content = str(first_choice.get("message", {}).get("content", ""))
+            msg_obj = first_choice.get("message") or {}
+            raw_content = msg_obj.get("content")
+            content = str(raw_content) if raw_content is not None else ""
+            raw_tool_calls = msg_obj.get("tool_calls")
+            if isinstance(raw_tool_calls, list):
+                tool_calls = [tc for tc in raw_tool_calls if isinstance(tc, dict)]
             finish_reason = str(first_choice.get("finish_reason", ""))
 
         # Token accounting
@@ -417,6 +480,8 @@ class OpenAICompatibleProviderAdapter(BaseProviderAdapter):
             "generation_ms": generation_ms,
             "raw": raw_response,
         }
+        if tool_calls:
+            output["tool_calls"] = tool_calls
 
         if parsed_json is not None:
             output["structured_output"] = parsed_json

@@ -273,7 +273,7 @@ class StandaloneCustomerAgentGenerator(PowerEngineDeploymentProvider):
             '        "host": os.environ.get("HOST", base.get("host", "127.0.0.1")),\n'
             '        "port": port,\n'
             '        "model_provider": provider,\n'
-            '        "model_name": os.environ.get("MODEL_NAME", base.get("model_name", "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2")),\n'
+            '        "model_name": os.environ.get("MODEL_NAME", base.get("model_name", "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B")),\n'
             '        "llm_base_url": base_url,\n'
             '        "max_iterations": max_iter,\n'
             '        "max_tool_calls": max_tools,\n'

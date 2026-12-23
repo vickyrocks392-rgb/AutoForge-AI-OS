@@ -309,7 +309,7 @@ class TestCustomerAcceptanceCertification(unittest.TestCase):
         """Scenario 6: Unreachable inference port raises connection error, resulting in BLOCKED disposition."""
         offline_provider = GenericHTTPModelProvider(
             base_url="http://127.0.0.1:49999/v1",  # Unused dead port
-            model_name="mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            model_name="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
             timeout=1.0,
         )
         with self.assertRaises(Exception):

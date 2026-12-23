@@ -37,8 +37,10 @@ from autoforge_ai_infrastructure.execution import ExecutorRegistry
 
 logger = logging.getLogger(__name__)
 
-#: Default llama.cpp ``llama-server`` OpenAI-compatible endpoint (local-only).
-DEFAULT_LOCAL_RUNTIME_BASE_URL = "http://127.0.0.1:8080/v1"
+#: Default MLX Authority OpenAI-compatible endpoint (local-only).
+DEFAULT_LOCAL_RUNTIME_BASE_URL = "http://127.0.0.1:19801/v1"
+#: Default approved local Authority model repository.
+DEFAULT_AUTHORITY_MODEL = "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"
 
 
 def _env(name: str, default: str) -> str:
@@ -66,9 +68,27 @@ class LocalRuntimeProviderAdapter(OpenAICompatibleProviderAdapter):
     ) -> None:
         resolved = (base_url or _env("AUTOFORGE_LOCAL_RUNTIME_URL", DEFAULT_LOCAL_RUNTIME_BASE_URL)).rstrip("/")
         tags = dict(model_tag_map or {})
-        authority_model = _env("AUTOFORGE_AUTHORITY_MODEL", "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2")
-        for m in ("qwen2.5-coder-7b", "qwen2.5-coder-3b", "ornith-9b", "mac-mini-m6-node"):
+        authority_model = _env("AUTOFORGE_AUTHORITY_MODEL", DEFAULT_AUTHORITY_MODEL)
+        for m in (
+            "qwen2.5-coder-7b",
+            "qwen2.5-coder-3b",
+            "ornith-9b",
+            "qwen3.5-9b-4bit",
+            "qwen3.5-4b-4bit",
+            "mac-mini-m6-node",
+            "kat-coder-v2.5-18b",
+            DEFAULT_AUTHORITY_MODEL,
+        ):
             tags.setdefault(m, authority_model)
+        # Preserve optional alternative Qwen3-Coder 30B identifiers
+        tags.setdefault(
+            "qwen3-coder-30b-4bit-dwq-v2",
+            "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        )
+        tags.setdefault(
+            "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        )
         super().__init__(
             provider_id=provider_id,
             base_url=resolved,

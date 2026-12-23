@@ -29,7 +29,7 @@ from autoforge_power_engines.agent.spec import (
 from autoforge_power_engines.delivery.packaging import CustomerDeliveryBuilder
 
 AUTHORIZED_MLX_PORT = 19801
-AUTHORIZED_MLX_MODEL = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"
+AUTHORIZED_MLX_MODEL = "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"
 
 
 class TestAgentDeliverableStructure(unittest.TestCase):
@@ -120,7 +120,7 @@ class TestAgentDeliverableStructure(unittest.TestCase):
         content = config_path.read_text(encoding="utf-8")
 
         self.assertIn("19801", content)
-        self.assertIn("Qwen3-Coder-30B-A3B", content)
+        self.assertIn(AUTHORIZED_MLX_MODEL, content)
 
         tools_path = self.delivery_dir / "src" / "tools.py"
         tools_content = tools_path.read_text(encoding="utf-8")

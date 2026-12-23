@@ -34,7 +34,7 @@ from autoforge_power_engines.agent.parser import RobustToolCallParser, ParsedToo
 
 
 AUTHORIZED_MLX_BASE_URL = "http://127.0.0.1:19801/v1"
-AUTHORIZED_MLX_MODEL = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"
+AUTHORIZED_MLX_MODEL = "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"
 
 
 class MockEchoProvider(ModelProvider):

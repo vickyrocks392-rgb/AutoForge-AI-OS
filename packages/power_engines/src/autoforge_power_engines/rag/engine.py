@@ -270,6 +270,13 @@ class RAGKnowledgePowerEngine(PowerEngine):
                 # below, so an absent local runtime falls back to the extractive
                 # answer exactly as before.
                 adapter = LocalRuntimeProviderAdapter(provider_id=provider_id)
+                if self.event_sink is not None:
+                    adapter.set_telemetry_sink(
+                        lambda ev: self._emit_event(
+                            f"MLX_INFERENCE_{str(ev.get('phase', 'event')).upper()}",
+                            ev,
+                        )
+                    )
                 if await adapter.check_health(timeout=3.0):
                     prompt_msg = (
                         f"You are a technical knowledge assistant. Answer the query strictly from the context below.\\n\\n"
@@ -277,7 +284,14 @@ class RAGKnowledgePowerEngine(PowerEngine):
                     )
                     exec_req = ExecutionRequest(
                         payload={"messages": [{"role": "user", "content": prompt_msg}]},
-                        parameters={"temperature": 0.1, "max_tokens": 250},
+                        parameters={
+                            "temperature": 0.1,
+                            "max_tokens": 250,
+                            "execution_id": ctx.execution_id,
+                            "project_id": ctx.project_id,
+                            "correlation_id": ctx.correlation_id,
+                            "stage": "EXECUTE",
+                        },
                         timeout_seconds=30.0,
                     )
                     target = ExecutionTarget(model_id=routed_model_id, provider_id=provider_id)

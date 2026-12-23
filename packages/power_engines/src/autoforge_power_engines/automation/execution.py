@@ -36,7 +36,7 @@ class GenericHTTPModelProvider(ModelProvider):
     def __init__(
         self,
         base_url: str = "http://127.0.0.1:19801/v1",
-        default_model: str = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        default_model: str = "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
         timeout: float = 60.0,
     ):
         self.base_url = base_url.rstrip("/")

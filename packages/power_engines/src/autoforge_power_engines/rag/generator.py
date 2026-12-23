@@ -3061,7 +3061,7 @@ if STATIC_DIR.exists():
 HOST = os.environ.get("HOST", SETTINGS.get("host", "127.0.0.1"))
 PORT = int(os.environ.get("PORT", SETTINGS.get("port", 8000)))
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", SETTINGS.get("llm_base_url", "http://127.0.0.1:19801/v1"))
-LLM_MODEL = os.environ.get("LLM_MODEL", SETTINGS.get("llm_model", "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"))
+LLM_MODEL = os.environ.get("LLM_MODEL", SETTINGS.get("llm_model", "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"))
 REQUIRE_AUTH = os.environ.get("REQUIRE_AUTH", str(SETTINGS.get("require_auth", "false"))).lower() == "true"
 AUTH_TOKEN = os.environ.get("AUTH_TOKEN", SETTINGS.get("auth_token", "customer-secret-key-01"))
 ALLOW_EXTRACTIVE_FALLBACK = SETTINGS.get("allow_extractive_fallback", True)

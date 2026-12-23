@@ -148,7 +148,7 @@ class ConditionSpec(BaseModel):
 class AIDecisionSpec(BaseModel):
     """Structured AI reasoning decision step with schema constraints."""
     prompt_template: str = Field(..., min_length=5)
-    model: str = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"
+    model: str = "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"
     expected_output_schema: Dict[str, Any] = Field(..., description="JSON Schema for required structured output")
     system_instructions: Optional[str] = "You are a precise business automation decision unit. Output strictly valid JSON matching the schema."
     temperature: float = Field(default=0.0, ge=0.0, le=1.0)

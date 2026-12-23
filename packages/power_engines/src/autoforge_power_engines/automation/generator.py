@@ -237,7 +237,7 @@ class StandaloneCustomerAutomationGenerator(PowerEngineDeploymentProvider):
                 '    def get_deployment_profile(self):\n'
                 '        class _Profile:\n'
                 '            llm_base_url = "http://127.0.0.1:19801/v1"\n'
-                '            llm_model = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"\n'
+                '            llm_model = "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"\n'
                 '        return _Profile()\n'
             )
         (workflow_dir / "spec.py").write_text(clean_spec, encoding="utf-8")

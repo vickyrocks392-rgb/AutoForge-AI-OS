@@ -79,7 +79,7 @@ class StandaloneAutomationRuntime:
         self.approval_manager = ApprovalManager()
         self.idempotency_store = IdempotencyStore(db_path=state_db_path)
         profile_url = "http://127.0.0.1:19801/v1"
-        profile_model = "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"
+        profile_model = "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"
         if hasattr(spec, "get_deployment_profile"):
             try:
                 prof = spec.get_deployment_profile()

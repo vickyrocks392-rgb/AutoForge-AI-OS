@@ -40,7 +40,7 @@ class TestGate4ADeploymentArchitecture(unittest.TestCase):
             model_config_spec=AgentModelConfig(
                 provider="generic_http",
                 base_url="http://127.0.0.1:19801/v1",
-                model_name="mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+                model_name="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
             ),
         )
         self.delivery_dir = self.temp_dir / "delivery"
@@ -119,7 +119,7 @@ class TestGate4BContainerizationStaticValidation(unittest.TestCase):
             model_config_spec=AgentModelConfig(
                 provider="generic_http",
                 base_url="http://127.0.0.1:19801/v1",
-                model_name="mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+                model_name="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
             ),
         )
         self.delivery_dir = self.temp_dir / "delivery"

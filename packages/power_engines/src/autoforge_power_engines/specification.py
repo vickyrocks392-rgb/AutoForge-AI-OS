@@ -125,7 +125,7 @@ class CustomerDeploymentProfile(BaseModel):
         description="Base URL for LLM provider"
     )
     llm_model: str = Field(
-        default="mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+        default="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
         description="Target LLM model identifier"
     )
     vector_store_url: Optional[str] = Field(
@@ -342,7 +342,7 @@ class CustomerProjectSpecification(BaseModel):
             return self.deployment_profile
         # Derive defaults based on deployment_preference
         target = DeploymentTarget.DOCKER_HOST if self.deployment_preference == DeploymentPreference.CONTAINER else DeploymentTarget.LOCAL_DESKTOP
-        model = self.model_preference or "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"
+        model = self.model_preference or "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"
         return CustomerDeploymentProfile(
             target=target,
             vector_store=VectorStoreType.CHROMADB,

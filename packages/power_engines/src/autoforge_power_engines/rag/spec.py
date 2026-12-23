@@ -112,7 +112,7 @@ class CustomerRAGSpecification(CustomerProjectSpecification):
             return self.deployment_profile
 
         target = DeploymentTarget.DOCKER_HOST if self.deployment_preference == DeploymentPreference.CONTAINER else DeploymentTarget.LOCAL_DESKTOP
-        model = self.model_preference or "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2"
+        model = self.model_preference or "mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B"
         return CustomerDeploymentProfile(
             target=target,
             vector_store=self.vector_store_type,

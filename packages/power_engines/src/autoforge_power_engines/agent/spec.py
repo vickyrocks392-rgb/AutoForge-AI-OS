@@ -62,7 +62,7 @@ class AgentToolConfig(BaseModel):
 class AgentModelConfig(BaseModel):
     """Inference configuration for customer agent."""
     provider: str = Field(default="generic_http", description="Inference provider (generic_http, ollama, external_http)")
-    model_name: str = Field(default="mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2", description="Model identifier")
+    model_name: str = Field(default="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B", description="Model identifier")
     base_url: str = Field(default="http://127.0.0.1:19801/v1", description="Provider API base endpoint")
     temperature: float = Field(default=0.2, ge=0.0, le=2.0, description="Sampling temperature")
     max_tokens: int = Field(default=2048, ge=64, le=32768, description="Max generation tokens")

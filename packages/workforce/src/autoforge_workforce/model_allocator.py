@@ -175,6 +175,90 @@ def register_workforce_models(registry: CapabilityRegistryPort) -> None:
         )
     )
 
+    registry.register_model(
+        ModelMetadata(
+            model_id="qwen3.5-9b-4bit",
+            display_name="Qwen3.5 9B MLX 4-bit",
+            provider_id="local-m1",
+            family="qwen",
+            version="3.5",
+            status=ModelStatus.ACTIVE,
+            context_window_tokens=65536,
+            max_output_tokens=8192,
+            capabilities=frozenset({
+                CapabilityIds.TEXT_GENERATION,
+                CapabilityIds.CODE_GENERATION,
+                CapabilityIds.REASONING,
+                CapabilityIds.STRUCTURED_OUTPUT,
+                CapabilityIds.TOOL_USE,
+            }),
+            input_modalities=frozenset({Modality.TEXT}),
+            output_modalities=frozenset({Modality.TEXT}),
+            cost=CostSpec(),
+            latency=LatencyProfile(typical_latency_ms=2000),
+            throughput_tokens_per_second=28.18,
+            quality_tier=2,
+            reliability=0.94,
+            deployment_modes=frozenset({DeploymentMode.LOCAL}),
+        )
+    )
+
+    registry.register_model(
+        ModelMetadata(
+            model_id="mlx-community/KAT-Coder-V2.5-Dev-OptiQ-4bit-REAP-18B",
+            display_name="KAT-Coder V2.5 18B OptiQ 4-bit",
+            provider_id="local-m1",
+            family="qwen3_5_moe",
+            version="2.5",
+            status=ModelStatus.ACTIVE,
+            context_window_tokens=65536,
+            max_output_tokens=8192,
+            capabilities=frozenset({
+                CapabilityIds.TEXT_GENERATION,
+                CapabilityIds.CODE_GENERATION,
+                CapabilityIds.REASONING,
+                CapabilityIds.STRUCTURED_OUTPUT,
+                CapabilityIds.TOOL_USE,
+            }),
+            input_modalities=frozenset({Modality.TEXT}),
+            output_modalities=frozenset({Modality.TEXT}),
+            cost=CostSpec(),
+            latency=LatencyProfile(typical_latency_ms=1500),
+            throughput_tokens_per_second=47.88,
+            quality_tier=2,
+            reliability=0.94,
+            deployment_modes=frozenset({DeploymentMode.LOCAL}),
+        )
+    )
+
+    registry.register_model(
+        ModelMetadata(
+            model_id="mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit-dwq-v2",
+            display_name="Qwen3-Coder 30B-A3B 4-bit DWQ v2",
+            provider_id="local-m1",
+            family="qwen3_moe",
+            version="3.0",
+            status=ModelStatus.ACTIVE,
+            context_window_tokens=65536,
+            max_output_tokens=8192,
+            capabilities=frozenset({
+                CapabilityIds.TEXT_GENERATION,
+                CapabilityIds.CODE_GENERATION,
+                CapabilityIds.REASONING,
+                CapabilityIds.STRUCTURED_OUTPUT,
+                CapabilityIds.TOOL_USE,
+            }),
+            input_modalities=frozenset({Modality.TEXT}),
+            output_modalities=frozenset({Modality.TEXT}),
+            cost=CostSpec(),
+            latency=LatencyProfile(typical_latency_ms=1600),
+            throughput_tokens_per_second=69.25,
+            quality_tier=2,
+            reliability=0.94,
+            deployment_modes=frozenset({DeploymentMode.LOCAL}),
+        )
+    )
+
     # Future Mac mini simulation node model registration (unmeasured performance, no fake benchmarking)
     registry.register_model(
         ModelMetadata(
